@@ -37,8 +37,16 @@ export async function GET(
     return NextResponse.json({
       sessionId: chatSession.id,
       site: { url: chatSession.site.url, title: chatSession.site.title },
-      messages: chatSession.messages.map((m) => ({ role: m.role, content: m.content })),
+      messages: chatSession.messages.map((m) => ({
+        role: m.role,
+        content: m.content,
+        sources: m.sources ?? undefined,
+      })),
       suggestedQuestions: chatSession.site.suggestedQuestions,
+      additionalSources: chatSession.additionalSources.map((s) => ({
+        url: s.site.url,
+        title: s.site.title,
+      })),
     });
   } catch (err) {
     if (err instanceof ChatError) {

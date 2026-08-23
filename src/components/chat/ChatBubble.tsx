@@ -1,13 +1,15 @@
 import { cx } from '@/lib/cx';
 import { Markdown } from './Markdown';
+import type { CitationSource } from './CitationBadge';
 
 export interface ChatBubbleProps {
   role: 'user' | 'assistant';
   content: string;
   isStreaming?: boolean;
+  sources?: CitationSource[];
 }
 
-export function ChatBubble({ role, content, isStreaming }: ChatBubbleProps) {
+export function ChatBubble({ role, content, isStreaming, sources }: ChatBubbleProps) {
   const isUser = role === 'user';
 
   return (
@@ -26,7 +28,7 @@ export function ChatBubble({ role, content, isStreaming }: ChatBubbleProps) {
           // simplest, safest) way to preserve their line breaks.
           <span className="whitespace-pre-wrap">{content}</span>
         ) : (
-          <Markdown content={content} />
+          <Markdown content={content} sources={sources} />
         )}
         {isStreaming ? (
           <span

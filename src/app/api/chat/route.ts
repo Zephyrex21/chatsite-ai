@@ -5,11 +5,14 @@ import { GeminiClient } from '@/lib/ai/gemini-client';
 import { getGeminiApiKey } from '@/lib/ai/gemini-api-key';
 import { resolveRequestAiClient } from '@/lib/ai/resolve-request-ai-client';
 import { PrismaChatSessionRepository } from '@/lib/repositories/chat-session.repository';
+import { PrismaSiteChunkRepository } from '@/lib/repositories/site-chunk.repository';
+import { RetrievalService } from '@/lib/rag/retrieval.service';
 import { expensiveRateLimit } from '@/lib/rate-limit/client';
 import { resolveRateLimitIdentifier } from '@/lib/rate-limit/identifier';
 import { logger } from '@/lib/logger';
 
 const sessionRepository = new PrismaChatSessionRepository();
+const chunkRepository = new PrismaSiteChunkRepository();
 const defaultAiClient = new GeminiClient(getGeminiApiKey());
 
 export async function POST(request: Request) {
@@ -48,7 +51,11 @@ export async function POST(request: Request) {
   // (DB writes, function invocations), which matters independent of
   // whose Gemini key answers the question.
   const aiClient = resolveRequestAiClient(request, defaultAiClient);
-  const chatService = new ChatService(aiClient, sessionRepository);
+  const chatService = new ChatService(
+    aiClient,
+    sessionRepository,
+    new RetrievalService(aiClient, chunkRepository),
+  );
 
   const generator = chatService.ask(sessionId, question, userId);
 

@@ -6,6 +6,8 @@ import type {
   ChatSessionRepository,
   ChatSessionWithHistory,
 } from '@/lib/repositories/chat-session.repository';
+import { RetrievalService } from '@/lib/rag/retrieval.service';
+import type { SiteChunkRepository } from '@/lib/repositories/site-chunk.repository';
 
 class FakeAiClient implements AiClient {
   public receivedParams: StreamAnswerParams[] = [];
@@ -23,9 +25,15 @@ class FakeAiClient implements AiClient {
     }
   }
 
-  // Not exercised by ChatService (only SuggestionService calls this) —
-  // present purely to satisfy the AiClient interface.
+  // Not exercised by ChatService's default (no-RAG) tests — present
+  // purely to satisfy the AiClient interface. Tests exercising the RAG
+  // path construct their own FakeAiClient variant with a real
+  // embedTexts implementation (see the "with RAG" describe block below).
   async suggestQuestions(): Promise<string[]> {
+    return [];
+  }
+
+  async embedTexts(): Promise<number[][]> {
     return [];
   }
 }
@@ -55,8 +63,10 @@ class FakeChatSessionRepository implements ChatSessionRepository {
         wordCount: 3,
         scrapedAt: new Date(),
         expiresAt: null,
+        suggestedQuestions: [],
       },
       messages: [],
+      additionalSources: [],
     } as unknown as FakeSession;
     this.sessions.set(id, session);
     return session;
@@ -72,7 +82,12 @@ class FakeChatSessionRepository implements ChatSessionRepository {
     );
   }
 
-  async addMessage(sessionId: string, role: 'user' | 'assistant', content: string): Promise<void> {
+  async addMessage(
+    sessionId: string,
+    role: 'user' | 'assistant',
+    content: string,
+    sources?: Array<{ index: number; siteUrl: string; siteTitle: string | null; snippet: string }>,
+  ): Promise<void> {
     this.addedMessages.push({ sessionId, role, content });
     const session = this.sessions.get(sessionId);
     if (session) {
@@ -81,9 +96,31 @@ class FakeChatSessionRepository implements ChatSessionRepository {
         sessionId,
         role,
         content,
+        sources: sources ?? null,
         createdAt: new Date(),
       });
     }
+  }
+
+  async addSource(sessionId: string, siteId: string): Promise<void> {
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
+    (session.additionalSources as unknown[]).push({
+      id: `source-${sessionId}-${siteId}`,
+      sessionId,
+      siteId,
+      site: {
+        id: siteId,
+        url: `https://example.com/${siteId}`,
+        title: null,
+        markdown: '',
+        wordCount: 0,
+        scrapedAt: new Date(),
+        expiresAt: null,
+        suggestedQuestions: [],
+      },
+      createdAt: new Date(),
+    });
   }
 
   async enableSharing(sessionId: string): Promise<string> {
@@ -435,6 +472,150 @@ describe('ChatService', () => {
       const session = await service.createSession('site-1');
 
       await expect(service.enableSharing(session.id)).resolves.toEqual(expect.any(String));
+    });
+  });
+
+  describe('with RAG (a real RetrievalService, not just an isolated mock)', () => {
+    class FakeChunkAiClient implements AiClient {
+      constructor(
+        private readonly answerChunks: string[],
+        private readonly chunkEmbedding: number[] = [1, 0, 0],
+        private readonly questionEmbedding: number[] = [0.9, 0.1, 0],
+      ) {}
+      public receivedInstruction: string | undefined;
+
+      async *streamAnswer(params: StreamAnswerParams): AsyncGenerator<string> {
+        this.receivedInstruction = params.systemInstruction;
+        for (const chunk of this.answerChunks) yield chunk;
+      }
+      async suggestQuestions(): Promise<string[]> {
+        return [];
+      }
+      async embedTexts(params: { texts: string[]; taskType: string }): Promise<number[][]> {
+        return params.taskType === 'RETRIEVAL_QUERY'
+          ? [this.questionEmbedding]
+          : params.texts.map(() => this.chunkEmbedding);
+      }
+    }
+
+    class FakeSiteChunkRepo {
+      private chunks: Array<{
+        id: string;
+        siteId: string;
+        index: number;
+        content: string;
+        embedding: number[];
+      }> = [];
+
+      async hasChunks(siteId: string) {
+        return this.chunks.some((c) => c.siteId === siteId);
+      }
+      async createMany(
+        input: Array<{ siteId: string; index: number; content: string; embedding: number[] }>,
+      ) {
+        for (const c of input) this.chunks.push({ id: `c${this.chunks.length}`, ...c });
+      }
+      async findBySiteIds(siteIds: string[]) {
+        return this.chunks.filter((c) => siteIds.includes(c.siteId));
+      }
+    }
+
+    it('uses the grounded-excerpts prompt and attaches citations when retrieval finds a match', async () => {
+      const ai = new FakeChunkAiClient(['The answer is here[1].']);
+      const repo = new FakeChatSessionRepository();
+      const chunkRepo = new FakeSiteChunkRepo();
+      const retrieval = new RetrievalService(ai, chunkRepo as unknown as SiteChunkRepository);
+      const service = new ChatService(ai, repo, retrieval);
+
+      const session = await service.createSession('site-1');
+      await retrieval.ensureIndexed({ id: 'site-1', markdown: 'Real page content here.' });
+
+      const answer = await collect(service.ask(session.id, 'a question?'));
+
+      // The visible answer text is clean — the trailing NUL+JSON marker
+      // isn't part of what a person would see.
+      expect(answer.startsWith('The answer is here[1].')).toBe(true);
+      expect(answer).toContain('\u0000');
+      const sourcesJson = answer.slice(answer.indexOf('\u0000') + 1);
+      expect(JSON.parse(sourcesJson).sources).toEqual([
+        {
+          index: 1,
+          siteUrl: 'https://example.com',
+          siteTitle: 'Example Domain',
+          snippet: 'Real page content here.',
+        },
+      ]);
+
+      expect(ai.receivedInstruction).toContain('--- EXCERPTS ---');
+      expect(ai.receivedInstruction).not.toContain('--- PAGE:');
+    });
+
+    it('falls back to the full-page prompt when retrieval finds nothing (no chunks indexed)', async () => {
+      const ai = new FakeChunkAiClient(['A plain answer, no citations needed.']);
+      const repo = new FakeChatSessionRepository();
+      const chunkRepo = new FakeSiteChunkRepo();
+      const retrieval = new RetrievalService(ai, chunkRepo as unknown as SiteChunkRepository);
+      const service = new ChatService(ai, repo, retrieval);
+
+      const session = await service.createSession('site-1');
+      // Deliberately skip retrieval.ensureIndexed() — no chunks exist.
+
+      const answer = await collect(service.ask(session.id, 'a question?'));
+
+      expect(answer).toBe('A plain answer, no citations needed.');
+      expect(answer).not.toContain('\u0000');
+      expect(ai.receivedInstruction).toContain('--- PAGE:');
+      expect(ai.receivedInstruction).not.toContain('--- EXCERPTS ---');
+    });
+
+    it('falls back to the full-page prompt when no RetrievalService is provided at all', async () => {
+      const ai = new FakeAiClient(['answer, no RAG configured']);
+      const repo = new FakeChatSessionRepository();
+      const service = new ChatService(ai, repo); // no third arg
+
+      const session = await service.createSession('site-1');
+      const answer = await collect(service.ask(session.id, 'a question?'));
+
+      expect(answer).toBe('answer, no RAG configured');
+    });
+
+    it('does not attach a sources marker when the answer cites nothing, even with RAG active', async () => {
+      const ai = new FakeChunkAiClient(['An answer that cites nothing.']);
+      const repo = new FakeChatSessionRepository();
+      const chunkRepo = new FakeSiteChunkRepo();
+      const retrieval = new RetrievalService(ai, chunkRepo as unknown as SiteChunkRepository);
+      const service = new ChatService(ai, repo, retrieval);
+
+      const session = await service.createSession('site-1');
+      await retrieval.ensureIndexed({ id: 'site-1', markdown: 'Real page content here.' });
+
+      const answer = await collect(service.ask(session.id, 'a question?'));
+      expect(answer).toBe('An answer that cites nothing.');
+    });
+  });
+
+  describe('addSource', () => {
+    it('links an additional site to an existing session', async () => {
+      const ai = new FakeAiClient(['ok']);
+      const repo = new FakeChatSessionRepository();
+      const service = new ChatService(ai, repo);
+      const session = await service.createSession('site-1');
+
+      await service.addSource(session.id, 'site-2');
+
+      const updated = await service.getSession(session.id);
+      expect(updated.additionalSources.map((s) => s.siteId)).toContain('site-2');
+    });
+
+    it('throws SESSION_NOT_FOUND for a non-owner', async () => {
+      const ai = new FakeAiClient(['ok']);
+      const repo = new FakeChatSessionRepository();
+      const service = new ChatService(ai, repo);
+      const session = await service.createSession('site-1', 'user-a');
+
+      await expect(service.addSource(session.id, 'site-2', 'user-b')).rejects.toMatchObject({
+        code: 'SESSION_NOT_FOUND',
+      });
     });
   });
 });

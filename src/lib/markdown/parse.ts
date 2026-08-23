@@ -27,7 +27,12 @@ export type InlineNode =
   | { type: 'bold'; children: InlineNode[] }
   | { type: 'italic'; children: InlineNode[] }
   | { type: 'code'; value: string }
-  | { type: 'link'; href: string; children: InlineNode[] };
+  | { type: 'link'; href: string; children: InlineNode[] }
+  // A bare [n] — Gemini's inline citation marker (see
+  // buildGroundedPromptFromChunks). Distinct from `link` because it has
+  // no href to speak of; the renderer resolves `index` against a
+  // separately-passed `sources` array to know what to show.
+  | { type: 'citation'; index: number };
 
 export type BlockNode =
   | { type: 'paragraph'; children: InlineNode[] }
@@ -35,7 +40,8 @@ export type BlockNode =
   | { type: 'codeBlock'; value: string; lang?: string }
   | { type: 'list'; ordered: boolean; items: InlineNode[][] };
 
-const INLINE_TOKEN = /`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)\s]+\)/;
+const INLINE_TOKEN =
+  /`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)\s]+\)|\[\d+\]/;
 
 /** Parses a single line/run of text into inline formatting nodes. */
 export function parseInline(text: string): InlineNode[] {
@@ -68,6 +74,10 @@ function parseToken(token: string): InlineNode {
   }
   if (token.startsWith('**') || token.startsWith('__')) {
     return { type: 'bold', children: parseInline(token.slice(2, -2)) };
+  }
+  const citationMatch = /^\[(\d+)\]$/.exec(token);
+  if (citationMatch) {
+    return { type: 'citation', index: Number(citationMatch[1]) };
   }
   if (token.startsWith('[')) {
     const linkMatch = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(token);

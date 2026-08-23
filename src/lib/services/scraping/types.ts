@@ -44,4 +44,11 @@ export class ScraperError extends Error {
  */
 export interface ScraperProvider {
   scrape(url: string): Promise<ScrapedContent>;
+  /**
+   * Discovers up to `limit` same-domain links from a page, for
+   * "whole-site chat". Never throws — see FirecrawlProvider's
+   * implementation for why an empty array is the correct response to any
+   * failure here, not an error.
+   */
+  discoverLinks(url: string, limit: number): Promise<string[]>;
 }

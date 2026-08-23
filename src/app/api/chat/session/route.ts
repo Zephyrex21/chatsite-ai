@@ -4,8 +4,10 @@ import { ScrapingService } from '@/lib/services/scraping/scraping.service';
 import { FirecrawlProvider } from '@/lib/services/scraping/firecrawl-provider';
 import { ScraperError } from '@/lib/services/scraping/types';
 import { PrismaScrapedSiteRepository } from '@/lib/repositories/scraped-site.repository';
+import { PrismaSiteChunkRepository } from '@/lib/repositories/site-chunk.repository';
 import { ChatService } from '@/lib/services/chat/chat.service';
 import { SuggestionService } from '@/lib/services/suggestions/suggestions.service';
+import { RetrievalService } from '@/lib/rag/retrieval.service';
 import { GeminiClient } from '@/lib/ai/gemini-client';
 import { getGeminiApiKey } from '@/lib/ai/gemini-api-key';
 import { resolveRequestAiClient } from '@/lib/ai/resolve-request-ai-client';
@@ -15,6 +17,7 @@ import { resolveRateLimitIdentifier } from '@/lib/rate-limit/identifier';
 import { logger } from '@/lib/logger';
 
 const scrapedSiteRepository = new PrismaScrapedSiteRepository();
+const chunkRepository = new PrismaSiteChunkRepository();
 const scrapingService = new ScrapingService(
   new FirecrawlProvider(process.env.FIRECRAWL_API_KEY ?? ''),
   scrapedSiteRepository,
@@ -66,16 +69,21 @@ export async function POST(request: Request) {
     const site = await scrapingService.scrapeUrl(url);
     const chatSession = await chatService.createSession(site.id, userId);
 
-    // Bring-your-own-key applies here too, not just to /api/chat — the
-    // suggestion call is a real Gemini call and should honor the same
-    // preference. Failure here is already handled inside
-    // SuggestionService (never throws), so no extra try/catch is needed
-    // at this call site.
-    const suggestionService = new SuggestionService(
-      resolveRequestAiClient(request, defaultAiClient),
-      scrapedSiteRepository,
-    );
-    const suggestedQuestions = await suggestionService.getOrGenerate(site);
+    // Bring-your-own-key applies here too, not just to /api/chat — both
+    // calls below are real Gemini calls and should honor the same
+    // preference. Neither SuggestionService.getOrGenerate() nor
+    // RetrievalService.ensureIndexed() ever throws (both are fail-soft by
+    // design), so no extra try/catch is needed at this call site — a
+    // failure in either just means fewer suggestion chips or a fallback
+    // to the full-page prompt later, never a broken session.
+    const requestAiClient = resolveRequestAiClient(request, defaultAiClient);
+    const suggestionService = new SuggestionService(requestAiClient, scrapedSiteRepository);
+    const retrievalService = new RetrievalService(requestAiClient, chunkRepository);
+
+    const [suggestedQuestions] = await Promise.all([
+      suggestionService.getOrGenerate(site),
+      retrievalService.ensureIndexed(site),
+    ]);
 
     logger.info('chat_session.created', { sessionId: chatSession.id, url, hasUser: !!userId });
 

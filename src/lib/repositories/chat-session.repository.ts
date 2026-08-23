@@ -2,8 +2,20 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from './db';
 
 export type ChatSessionWithHistory = Prisma.ChatSessionGetPayload<{
-  include: { site: true; messages: true };
+  include: {
+    site: true;
+    messages: true;
+    additionalSources: { include: { site: true } };
+  };
 }>;
+
+/** What a citation lookup needs from an assistant message's `sources` JSON column. */
+export interface MessageSource {
+  index: number;
+  siteUrl: string;
+  siteTitle: string | null;
+  snippet: string;
+}
 
 /**
  * Abstraction over ChatSession + Message persistence. ChatService depends
@@ -14,35 +26,59 @@ export interface ChatSessionRepository {
   create(siteId: string, userId?: string | null): Promise<ChatSessionWithHistory>;
   findWithHistory(sessionId: string): Promise<ChatSessionWithHistory | null>;
   findByUser(userId: string): Promise<ChatSessionWithHistory[]>;
-  addMessage(sessionId: string, role: 'user' | 'assistant', content: string): Promise<void>;
+  addMessage(
+    sessionId: string,
+    role: 'user' | 'assistant',
+    content: string,
+    sources?: MessageSource[],
+  ): Promise<void>;
   enableSharing(sessionId: string): Promise<string>;
   findByShareSlug(slug: string): Promise<ChatSessionWithHistory | null>;
+  /**
+   * Links an additional scraped page to a session for "whole-site chat" —
+   * additive to the session's one required primary `site`, never
+   * replacing it (see the ChatSessionSource comment in schema.prisma).
+   * Safe to call more than once for the same (sessionId, siteId) pair —
+   * the unique constraint means a repeat call is a harmless no-op rather
+   * than a duplicate row or a thrown error.
+   */
+  addSource(sessionId: string, siteId: string): Promise<void>;
 }
+
+const CHAT_SESSION_INCLUDE = {
+  site: true,
+  additionalSources: { include: { site: true } },
+} as const;
 
 export class PrismaChatSessionRepository implements ChatSessionRepository {
   async create(siteId: string, userId?: string | null): Promise<ChatSessionWithHistory> {
     return prisma.chatSession.create({
       data: { siteId, userId: userId ?? null },
-      include: { site: true, messages: true },
+      include: { ...CHAT_SESSION_INCLUDE, messages: true },
     });
   }
 
   async findWithHistory(sessionId: string): Promise<ChatSessionWithHistory | null> {
     return prisma.chatSession.findUnique({
       where: { id: sessionId },
-      include: { site: true, messages: { orderBy: { createdAt: 'asc' } } },
+      include: { ...CHAT_SESSION_INCLUDE, messages: { orderBy: { createdAt: 'asc' } } },
     });
   }
 
   async findByUser(userId: string): Promise<ChatSessionWithHistory[]> {
     return prisma.chatSession.findMany({
       where: { userId },
-      include: { site: true, messages: { orderBy: { createdAt: 'asc' } } },
+      include: { ...CHAT_SESSION_INCLUDE, messages: { orderBy: { createdAt: 'asc' } } },
       orderBy: { updatedAt: 'desc' },
     });
   }
 
-  async addMessage(sessionId: string, role: 'user' | 'assistant', content: string): Promise<void> {
+  async addMessage(
+    sessionId: string,
+    role: 'user' | 'assistant',
+    content: string,
+    sources?: MessageSource[],
+  ): Promise<void> {
     // A bare `message.create()` never touches the parent ChatSession row,
     // so its `@updatedAt` (which findByUser's "most recent first" sort
     // relies on) would otherwise only reflect creation time — an old
@@ -51,7 +87,14 @@ export class PrismaChatSessionRepository implements ChatSessionRepository {
     // writes atomic so a failure can't leave the message saved but the
     // session's recency stale.
     await prisma.$transaction([
-      prisma.message.create({ data: { sessionId, role, content } }),
+      prisma.message.create({
+        data: {
+          sessionId,
+          role,
+          content,
+          sources: sources && sources.length > 0 ? sources : undefined,
+        },
+      }),
       prisma.chatSession.update({ where: { id: sessionId }, data: { updatedAt: new Date() } }),
     ]);
   }
@@ -78,7 +121,15 @@ export class PrismaChatSessionRepository implements ChatSessionRepository {
   async findByShareSlug(slug: string): Promise<ChatSessionWithHistory | null> {
     return prisma.chatSession.findFirst({
       where: { shareSlug: slug, isShared: true },
-      include: { site: true, messages: { orderBy: { createdAt: 'asc' } } },
+      include: { ...CHAT_SESSION_INCLUDE, messages: { orderBy: { createdAt: 'asc' } } },
+    });
+  }
+
+  async addSource(sessionId: string, siteId: string): Promise<void> {
+    await prisma.chatSessionSource.upsert({
+      where: { sessionId_siteId: { sessionId, siteId } },
+      create: { sessionId, siteId },
+      update: {},
     });
   }
 }

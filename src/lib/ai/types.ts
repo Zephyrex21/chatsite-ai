@@ -30,6 +30,21 @@ export interface SuggestQuestionsParams {
   markdown: string;
 }
 
+export type EmbeddingTaskType = 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY';
+
+export interface EmbedTextsParams {
+  texts: string[];
+  /**
+   * Gemini's embedding model produces meaningfully better retrieval
+   * quality when told whether a text is something being indexed
+   * (RETRIEVAL_DOCUMENT) versus a search query being matched against that
+   * index (RETRIEVAL_QUERY) — the same text embedded with the "wrong"
+   * task type still works, just less accurately, so this is a required
+   * param rather than an easy-to-forget optional one.
+   */
+  taskType: EmbeddingTaskType;
+}
+
 /**
  * Anything that can turn (system instruction + history + question) into a
  * streamed answer. Gemini is the only implementation today; the interface
@@ -47,4 +62,13 @@ export interface AiClient {
    * creation).
    */
   suggestQuestions(params: SuggestQuestionsParams): Promise<string[]>;
+  /**
+   * Batch-embeds text for RAG indexing/retrieval. One entry in, one
+   * embedding vector out, same order — never throws (mirrors
+   * suggestQuestions' fail-soft contract): a failed embedding call means
+   * ChatService falls back to the pre-RAG full-page-context prompt rather
+   * than breaking the chat entirely. See RetrievalService for how an
+   * empty result is handled.
+   */
+  embedTexts(params: EmbedTextsParams): Promise<number[][]>;
 }

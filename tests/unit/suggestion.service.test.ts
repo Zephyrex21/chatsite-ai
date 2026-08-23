@@ -19,6 +19,10 @@ class FakeAiClient implements AiClient {
     this.receivedParams.push(params);
     return typeof this.result === 'function' ? this.result() : this.result;
   }
+
+  async embedTexts(): Promise<number[][]> {
+    return [];
+  }
 }
 
 class FakeScrapedSiteRepository implements ScrapedSiteRepository {

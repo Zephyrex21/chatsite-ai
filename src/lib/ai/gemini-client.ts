@@ -4,6 +4,7 @@ import {
   type AiClient,
   type StreamAnswerParams,
   type SuggestQuestionsParams,
+  type EmbedTextsParams,
 } from './types';
 import { buildSuggestedQuestionsPrompt } from './prompt';
 
@@ -22,6 +23,23 @@ import { buildSuggestedQuestionsPrompt } from './prompt';
  */
 const PRIMARY_MODEL = 'gemini-3.5-flash';
 const FALLBACK_MODEL = 'gemini-2.5-flash';
+
+/**
+ * gemini-embedding-001 — the current stable, GA text embedding model.
+ * text-embedding-004 (the older default many examples still show) was
+ * deprecated January 14, 2026; embedding-001 (no "gemini-" prefix, an
+ * even older model) was deprecated back in August 2025. Neither should be
+ * used for new integrations.
+ *
+ * 768 output dimensions (truncated down from the model's native 3072 via
+ * Matryoshka representation learning, which Google's docs confirm is
+ * lossless enough to recommend as one of three supported truncation
+ * points — the others being 1536 and the full 3072) — plenty of quality
+ * for retrieval over a single site's worth of chunks, at a quarter the
+ * storage/compute cost of the full dimensionality.
+ */
+const EMBEDDING_MODEL = 'gemini-embedding-001';
+const EMBEDDING_DIMENSIONS = 768;
 
 type GeminiContent = { role: 'user' | 'model'; parts: [{ text: string }] };
 
@@ -54,6 +72,41 @@ export class GeminiClient implements AiClient {
       });
 
       return parseSuggestedQuestions(response.text);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Never throws — same fail-soft contract as suggestQuestions(). A
+   * failed embedding call means RetrievalService falls back to the
+   * pre-RAG full-page prompt rather than breaking chat entirely (see
+   * ChatService.ask()).
+   *
+   * Batches the whole request into one API call (Gemini's embedContent
+   * accepts a list of texts) rather than one call per chunk — meaningful
+   * for a page with several dozen chunks, both for latency and for
+   * staying well under any per-minute request-count rate limit.
+   */
+  async embedTexts(params: EmbedTextsParams): Promise<number[][]> {
+    if (this.apiKey.length === 0 || params.texts.length === 0) return [];
+
+    try {
+      const response = await this.ai.models.embedContent({
+        model: EMBEDDING_MODEL,
+        contents: params.texts,
+        config: { taskType: params.taskType, outputDimensionality: EMBEDDING_DIMENSIONS },
+      });
+
+      const embeddings = response.embeddings;
+      if (!embeddings || embeddings.length !== params.texts.length) return [];
+
+      const vectors: number[][] = [];
+      for (const embedding of embeddings) {
+        if (!embedding.values || embedding.values.length === 0) return [];
+        vectors.push(embedding.values);
+      }
+      return vectors;
     } catch {
       return [];
     }

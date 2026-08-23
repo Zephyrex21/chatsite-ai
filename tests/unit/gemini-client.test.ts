@@ -36,6 +36,20 @@ describe('GeminiClient', () => {
       client.suggestQuestions({ url: 'https://example.com', title: null, markdown: 'hi' }),
     ).resolves.toEqual([]);
   });
+
+  it('embedTexts returns an empty array (not a throw) when constructed with an empty key', async () => {
+    const client = new GeminiClient('');
+    await expect(
+      client.embedTexts({ texts: ['some text'], taskType: 'RETRIEVAL_DOCUMENT' }),
+    ).resolves.toEqual([]);
+  });
+
+  it('embedTexts returns an empty array for an empty texts list, without needing a key check', async () => {
+    const client = new GeminiClient('a-key-that-is-never-actually-used');
+    await expect(client.embedTexts({ texts: [], taskType: 'RETRIEVAL_QUERY' })).resolves.toEqual(
+      [],
+    );
+  });
 });
 
 describe('parseSuggestedQuestions', () => {

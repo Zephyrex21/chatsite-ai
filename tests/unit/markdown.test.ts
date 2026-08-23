@@ -78,6 +78,30 @@ describe('parseInline', () => {
   it('returns an empty array for an empty string', () => {
     expect(parseInline('')).toEqual([]);
   });
+
+  it('parses a bare [n] as a citation node', () => {
+    expect(parseInline('The sky is blue[1].')).toEqual([
+      { type: 'text', value: 'The sky is blue' },
+      { type: 'citation', index: 1 },
+      { type: 'text', value: '.' },
+    ]);
+  });
+
+  it('parses multiple citations in one line', () => {
+    expect(parseInline('First[1] and second[2].')).toEqual([
+      { type: 'text', value: 'First' },
+      { type: 'citation', index: 1 },
+      { type: 'text', value: ' and second' },
+      { type: 'citation', index: 2 },
+      { type: 'text', value: '.' },
+    ]);
+  });
+
+  it('does not confuse a citation with a markdown link', () => {
+    expect(parseInline('[1](https://example.com)')).toEqual([
+      { type: 'link', href: 'https://example.com/', children: [{ type: 'text', value: '1' }] },
+    ]);
+  });
 });
 
 describe('parseBlocks', () => {

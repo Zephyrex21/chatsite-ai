@@ -1,9 +1,12 @@
-import { buildSystemInstruction } from '@/lib/ai/prompt';
+import { buildSystemInstruction, buildGroundedPromptFromChunks } from '@/lib/ai/prompt';
 import { AiError, type AiClient, type ChatTurn } from '@/lib/ai/types';
 import type {
   ChatSessionRepository,
   ChatSessionWithHistory,
+  MessageSource,
 } from '@/lib/repositories/chat-session.repository';
+import type { RetrievalService, RetrievedChunk } from '@/lib/rag/retrieval.service';
+import { buildCitedSources, type SiteLookup } from '@/lib/rag/citations';
 import { ChatError } from './types';
 
 /**
@@ -28,6 +31,14 @@ export class ChatService {
   constructor(
     private readonly aiClient: AiClient,
     private readonly sessionRepository: ChatSessionRepository,
+    // Optional and defaulting to undefined rather than required: every
+    // existing constructor call site (and the ~25 unit tests built
+    // against the two-arg constructor) keeps working completely
+    // unchanged, getting the pre-RAG full-page-context behavior exactly
+    // as before. Passing a RetrievalService is what opts a route into
+    // RAG + citations — see ask() below for the fallback logic when it's
+    // absent, or present but finds nothing.
+    private readonly retrievalService?: RetrievalService,
   ) {}
 
   async createSession(siteId: string, userId?: string | null): Promise<ChatSessionWithHistory> {
@@ -56,6 +67,20 @@ export class ChatService {
     // SESSION_NOT_FOUND instead of a confusing downstream Prisma error.
     await this.getSession(sessionId, requestingUserId);
     return this.sessionRepository.enableSharing(sessionId);
+  }
+
+  /**
+   * Adds another scraped page to a session's retrievable corpus, for
+   * "whole-site chat". Ownership-checked the same way every other
+   * session-mutating method is — see assertOwnership() below.
+   */
+  async addSource(
+    sessionId: string,
+    siteId: string,
+    requestingUserId?: string | null,
+  ): Promise<void> {
+    await this.getSession(sessionId, requestingUserId);
+    await this.sessionRepository.addSource(sessionId, siteId);
   }
 
   /**
@@ -102,7 +127,38 @@ export class ChatService {
     }
     this.assertOwnership(session, requestingUserId);
 
-    const systemInstruction = buildSystemInstruction(session.site);
+    // RAG path: retrieve the most relevant chunks across the session's
+    // primary site plus any additional crawled sources. Falls back to the
+    // original full-page-context prompt whenever there's no
+    // RetrievalService at all, or one is present but retrieval comes back
+    // empty (nothing indexed yet, embedding call failed, or nothing
+    // scored above the similarity floor) — RAG is a strict enhancement
+    // over the original behavior, never a replacement that can leave a
+    // session worse off than before this feature existed.
+    let retrievedChunks: RetrievedChunk[] = [];
+    const siteLookup = new Map<string, SiteLookup>([
+      [session.site.id, { url: session.site.url, title: session.site.title }],
+    ]);
+    for (const source of session.additionalSources) {
+      siteLookup.set(source.site.id, { url: source.site.url, title: source.site.title });
+    }
+
+    if (this.retrievalService) {
+      const siteIds = [session.siteId, ...session.additionalSources.map((s) => s.siteId)];
+      retrievedChunks = await this.retrievalService.retrieveRelevantChunks(siteIds, question);
+    }
+
+    const systemInstruction =
+      retrievedChunks.length > 0
+        ? buildGroundedPromptFromChunks(
+            retrievedChunks.map((chunk, i) => ({
+              index: i + 1,
+              siteLabel: siteLookup.get(chunk.siteId)?.url ?? 'source',
+              content: chunk.content,
+            })),
+          )
+        : buildSystemInstruction(session.site);
+
     const history: ChatTurn[] = session.messages.map((message) => ({
       role: message.role === 'assistant' ? 'assistant' : 'user',
       content: message.content,
@@ -114,6 +170,7 @@ export class ChatService {
     await this.sessionRepository.addMessage(sessionId, 'user', question);
 
     let fullAnswer = '';
+    let sources: MessageSource[] = [];
     try {
       for await (const chunk of this.aiClient.streamAnswer({
         systemInstruction,
@@ -131,8 +188,28 @@ export class ChatService {
       // Persist whatever was generated even on a partial/interrupted
       // stream, so a cut-off answer isn't silently lost from history.
       if (fullAnswer.trim().length > 0) {
-        await this.sessionRepository.addMessage(sessionId, 'assistant', fullAnswer);
+        if (retrievedChunks.length > 0) {
+          sources = buildCitedSources(fullAnswer, retrievedChunks, siteLookup);
+        }
+        await this.sessionRepository.addMessage(
+          sessionId,
+          'assistant',
+          fullAnswer,
+          sources.length > 0 ? sources : undefined,
+        );
       }
+    }
+
+    // A trailing, NUL-prefixed control chunk carrying citation metadata —
+    // appended to the same plain-text stream rather than requiring a
+    // second round-trip request or a new wire protocol. NUL can't appear
+    // in real answer text, so the client can reliably split "everything
+    // before the first NUL is the answer, everything after is JSON" with
+    // zero risk of misinterpreting real content. Only sent when there's
+    // something to send — most turns have no citations at all (a
+    // conversational question, or one retrieval didn't find grounds for).
+    if (sources.length > 0) {
+      yield `\u0000${JSON.stringify({ sources })}`;
     }
   }
 }

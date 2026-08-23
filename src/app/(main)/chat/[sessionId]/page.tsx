@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Share2, Download, Check } from 'lucide-react';
+import { Share2, Download, Check, Globe2, Plus } from 'lucide-react';
 import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { ChatBubble } from '@/components/chat/ChatBubble';
 import { ChatComposer } from '@/components/chat/ChatComposer';
 import { SuggestedQuestions } from '@/components/chat/SuggestedQuestions';
+import type { CitationSource } from '@/components/chat/CitationBadge';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { withUserGeminiKeyHeader } from '@/lib/user-gemini-key';
@@ -14,6 +15,12 @@ import { withUserGeminiKeyHeader } from '@/lib/user-gemini-key';
 interface Message {
   role: 'user' | 'assistant';
   content: string;
+  sources?: CitationSource[];
+}
+
+interface AdditionalSource {
+  url: string;
+  title: string | null;
 }
 
 interface SessionData {
@@ -21,6 +28,35 @@ interface SessionData {
   site: { url: string; title: string | null };
   messages: Message[];
   suggestedQuestions: string[];
+  additionalSources: AdditionalSource[];
+}
+
+/**
+ * Splits a raw streamed buffer into display content and (if present)
+ * trailing citation metadata. The server appends citation sources as a
+ * single NUL-prefixed JSON blob after all real answer text (see
+ * ChatService.ask()'s final `yield`) — NUL can't appear in genuine answer
+ * text, so "everything before the first NUL is the answer, everything
+ * after is JSON" is a safe split with no risk of misreading real content.
+ *
+ * The JSON may arrive incomplete mid-stream (split across network
+ * chunks) — that's expected and handled by simply not attaching sources
+ * yet rather than throwing; the next chunk (or the final one) completes
+ * it.
+ */
+function splitStreamedContent(raw: string): { content: string; sources?: CitationSource[] } {
+  const nulIndex = raw.indexOf('\u0000');
+  if (nulIndex === -1) return { content: raw };
+
+  const content = raw.slice(0, nulIndex);
+  const trailer = raw.slice(nulIndex + 1);
+  try {
+    const parsed = JSON.parse(trailer) as { sources?: CitationSource[] };
+    return { content, sources: parsed.sources };
+  } catch {
+    // Trailer JSON not complete yet — show the clean text, no sources yet.
+    return { content };
+  }
 }
 
 export default function ChatPage() {
@@ -34,6 +70,7 @@ export default function ChatPage() {
   const [askError, setAskError] = useState<string | null>(null);
   const [isSharing, setIsSharing] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [isAddingSources, setIsAddingSources] = useState(false);
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -91,16 +128,18 @@ export default function ChatPage() {
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
+      let rawBuffer = '';
 
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
+        rawBuffer += decoder.decode(value, { stream: true });
+        const { content, sources } = splitStreamedContent(rawBuffer);
         setMessages((prev) => {
           const next = [...prev];
           const last = next[next.length - 1];
           if (last && last.role === 'assistant') {
-            next[next.length - 1] = { ...last, content: last.content + chunk };
+            next[next.length - 1] = { ...last, content, sources: sources ?? last.sources };
           }
           return next;
         });
@@ -131,6 +170,33 @@ export default function ChatPage() {
     }
   }
 
+  async function handleAddRelatedPages() {
+    setIsAddingSources(true);
+    setAskError(null);
+    try {
+      const response = await fetch(`/api/chat/session/${sessionId}/sources`, {
+        method: 'POST',
+        headers: withUserGeminiKeyHeader(),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setAskError(data.error ?? 'Could not find related pages.');
+        return;
+      }
+      if (data.added.length === 0) {
+        setAskError("Couldn't find any other pages on this site to add.");
+        return;
+      }
+      setSession((prev) =>
+        prev ? { ...prev, additionalSources: [...prev.additionalSources, ...data.added] } : prev,
+      );
+    } catch {
+      setAskError('Could not reach the server. Check your connection.');
+    } finally {
+      setIsAddingSources(false);
+    }
+  }
+
   function handleExport() {
     if (!session) return;
     const lines = [
@@ -156,31 +222,56 @@ export default function ChatPage() {
             {loadError}
           </p>
         ) : session ? (
-          <div className="flex items-center gap-3">
-            <div className="flex-1">
-              <SitePreviewCard url={session.site.url} title={session.site.title} />
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-3">
+              <div className="flex-1">
+                <SitePreviewCard url={session.site.url} title={session.site.title} />
+              </div>
+              <Button
+                variant="secondary"
+                size="icon"
+                aria-label={shareCopied ? 'Link copied' : 'Copy a shareable link'}
+                onClick={handleShare}
+                isLoading={isSharing}
+              >
+                {!isSharing && shareCopied ? (
+                  <Check className="h-5 w-5 text-(--clay-success)" aria-hidden="true" />
+                ) : !isSharing ? (
+                  <Share2 className="h-5 w-5" aria-hidden="true" />
+                ) : null}
+              </Button>
+              <Button
+                variant="secondary"
+                size="icon"
+                aria-label="Export conversation as Markdown"
+                onClick={handleExport}
+              >
+                <Download className="h-5 w-5" aria-hidden="true" />
+              </Button>
             </div>
-            <Button
-              variant="secondary"
-              size="icon"
-              aria-label={shareCopied ? 'Link copied' : 'Copy a shareable link'}
-              onClick={handleShare}
-              isLoading={isSharing}
-            >
-              {!isSharing && shareCopied ? (
-                <Check className="h-5 w-5 text-(--clay-success)" aria-hidden="true" />
-              ) : !isSharing ? (
-                <Share2 className="h-5 w-5" aria-hidden="true" />
-              ) : null}
-            </Button>
-            <Button
-              variant="secondary"
-              size="icon"
-              aria-label="Export conversation as Markdown"
-              onClick={handleExport}
-            >
-              <Download className="h-5 w-5" aria-hidden="true" />
-            </Button>
+
+            {/* Whole-site chat: shows how many extra pages are grounding
+                this conversation, and a way to pull in more. */}
+            <div className="flex items-center gap-2 px-1 text-xs text-(--clay-text-muted)">
+              <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {session.additionalSources.length > 0 ? (
+                <span>
+                  Also grounded in {session.additionalSources.length} more page
+                  {session.additionalSources.length === 1 ? '' : 's'} from this site
+                </span>
+              ) : (
+                <span>Grounded in this one page</span>
+              )}
+              <button
+                type="button"
+                onClick={handleAddRelatedPages}
+                disabled={isAddingSources}
+                className="ml-1 inline-flex items-center gap-1 font-medium text-(--clay-primary) hover:underline disabled:opacity-60"
+              >
+                <Plus className="h-3 w-3" aria-hidden="true" />
+                {isAddingSources ? 'Looking…' : 'Add related pages'}
+              </button>
+            </div>
           </div>
         ) : (
           <div className="flex items-center gap-4 rounded-(--clay-radius-lg) bg-(--clay-surface) p-4 shadow-[var(--clay-shadow-out)]">
@@ -203,6 +294,7 @@ export default function ChatPage() {
               key={index}
               role={message.role}
               content={message.content}
+              sources={message.sources}
               isStreaming={
                 isAsking && index === messages.length - 1 && message.role === 'assistant'
               }

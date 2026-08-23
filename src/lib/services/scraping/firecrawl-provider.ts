@@ -1,7 +1,20 @@
 import { ScraperError, type ScrapedContent, type ScraperProvider } from './types';
 
 const FIRECRAWL_SCRAPE_URL = 'https://api.firecrawl.dev/v2/scrape';
+const FIRECRAWL_MAP_URL = 'https://api.firecrawl.dev/v2/map';
 const DEFAULT_TIMEOUT_MS = 30_000;
+
+/**
+ * Shape of a successful Firecrawl /v2/map response — same defensive-typing
+ * approach as FirecrawlScrapeResponse below (Firecrawl doesn't publish a
+ * formal OpenAPI type, so every field here is treated as possibly absent
+ * rather than assumed guaranteed).
+ */
+interface FirecrawlMapResponse {
+  success: boolean;
+  links?: Array<{ url: string; title?: string | null }>;
+  error?: string;
+}
 
 /**
  * Shape of a successful Firecrawl /v2/scrape response. Firecrawl doesn't
@@ -104,6 +117,49 @@ export class FirecrawlProvider implements ScraperProvider {
       markdown,
       wordCount: countWords(markdown),
     };
+  }
+
+  /**
+   * Discovers same-domain links from a page via Firecrawl's /v2/map
+   * endpoint — a fast, synchronous link-listing call, deliberately not
+   * Firecrawl's /v2/crawl endpoint, which is an async job (submit, then
+   * poll for completion) that would add real complexity (webhooks or a
+   * polling loop) for a feature that only needs "here are some related
+   * pages", not a guaranteed-complete crawl of the entire site.
+   *
+   * Returns [] on any failure — link discovery for "whole-site chat" is
+   * an enhancement on top of an already-working single-page chat, never
+   * something that should surface as an error to someone who just wanted
+   * to add a couple more pages to their conversation.
+   */
+  async discoverLinks(url: string, limit: number): Promise<string[]> {
+    if (!this.apiKey) return [];
+
+    const controller = new AbortController();
+    const timeoutHandle = setTimeout(() => controller.abort(), this.timeoutMs);
+
+    try {
+      const response = await fetch(FIRECRAWL_MAP_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ url, limit, includeSubdomains: false }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) return [];
+
+      const body = (await response.json()) as FirecrawlMapResponse;
+      if (!body.success || !body.links) return [];
+
+      return body.links.map((link) => link.url).filter((linkUrl) => linkUrl !== url);
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
   }
 }
 

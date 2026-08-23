@@ -87,10 +87,43 @@ model ScrapedSite {
   scrapedAt          DateTime      @default(now())
   expiresAt          DateTime?
 
-  sessions ChatSession[]
+  sessions       ChatSession[]
+  chunks         SiteChunk[]
+  sessionSources ChatSessionSource[]
 
   @@index([url])
   @@map("scraped_sites")
+}
+
+/**
+ * A retrievable slice of a ScrapedSite's markdown, with its own embedding.
+ * Generated once per site (same one-time-per-URL principle as
+ * suggestedQuestions above) via SuggestionService's sibling,
+ * RetrievalService — chunks never change once created; a URL's cache
+ * expiring and being re-scraped is the only thing that produces new ones.
+ *
+ * `embedding Float[]` rather than a pgvector column: this app's retrieval
+ * corpus per chat (a handful of pages, each a few dozen chunks) is small
+ * enough that brute-force cosine similarity in application code is
+ * genuinely fine, and it avoids taking on a Postgres extension + Prisma's
+ * (still preview-status) native vector support for a scale where neither
+ * is actually needed. Worth revisiting only if this ever needs to search
+ * across thousands of pages at once.
+ */
+model SiteChunk {
+  id        String      @id @default(cuid())
+  siteId    String
+  site      ScrapedSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  // Position within the source page — lets citations read "paragraph 3"
+  // style rather than just a bare chunk id, and gives retrieval a stable
+  // tie-breaker when two chunks score equally similar.
+  index     Int
+  content   String
+  embedding Float[]
+  createdAt DateTime    @default(now())
+
+  @@index([siteId])
+  @@map("site_chunks")
 }
 
 model ChatSession {
@@ -104,10 +137,33 @@ model ChatSession {
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
 
-  messages   Message[]
+  messages          Message[]
+  additionalSources ChatSessionSource[]
 
   @@index([userId])
   @@map("chat_sessions")
+}
+
+/**
+ * Additional pages pulled in for "whole-site chat", layered on top of the
+ * session's one required primary `site` above rather than replacing it —
+ * every existing session, share link, and UI element that reads
+ * `session.site` keeps working completely unchanged; this join table only
+ * adds *more* retrievable content in the background for sessions that
+ * opt into crawling. A session with no rows here behaves exactly like it
+ * did before this feature existed.
+ */
+model ChatSessionSource {
+  id        String      @id @default(cuid())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  siteId    String
+  site      ScrapedSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([sessionId, siteId])
+  @@index([sessionId])
+  @@map("chat_session_sources")
 }
 
 model Message {
@@ -116,6 +172,13 @@ model Message {
   session    ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   role       Role
   content    String
+  // Populated only on assistant messages that actually cited a source
+  // inline (see buildGroundedPrompt's citation instructions) — null for
+  // user messages and for any assistant answer that didn't cite anything
+  // (e.g. retrieval found nothing relevant, or the question was
+  // conversational rather than about the page). Shape:
+  // Array<{ index: number; siteUrl: string; siteTitle: string | null; snippet: string }>
+  sources    Json?
   createdAt  DateTime    @default(now())
 
   @@index([sessionId])

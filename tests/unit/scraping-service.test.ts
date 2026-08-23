@@ -25,6 +25,12 @@ class FakeScraperProvider implements ScraperProvider {
     this.calls.push(url);
     return typeof this.result === 'function' ? this.result() : this.result;
   }
+
+  // Not exercised by ScrapingService's own tests (only CrawlService calls
+  // this) — present purely to satisfy the ScraperProvider interface.
+  async discoverLinks(): Promise<string[]> {
+    return [];
+  }
 }
 
 class FakeScrapedSiteRepository implements ScrapedSiteRepository {

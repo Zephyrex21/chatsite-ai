@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>ChatSite</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <span class="logo">ChatSite</span>
+      <span class="shortcut-hint" id="shortcut-hint" hidden></span>
+    </header>
+
+    <main class="main">
+      <div class="current-page" id="current-page">
+        <img class="favicon" id="current-favicon" alt="" />
+        <span id="current-title">Loading current page…</span>
+      </div>
+
+      <button id="chat-with-page" class="primary-button">
+        <span class="icon">💬</span>
+        <span id="chat-button-label">Chat with this page</span>
+      </button>
+      <p id="status" class="status" hidden></p>
+
+      <div class="section">
+        <h2 class="section-title">Recent chats</h2>
+        <div id="recent-list" class="recent-list">
+          <p class="muted">Loading…</p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <a href="https://chatsite-ai-indol.vercel.app" target="_blank" rel="noopener"
+        >Open ChatSite</a
+      >
+    </footer>
+
+    <script src="chatsite-api.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

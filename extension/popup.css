@@ -1,0 +1,225 @@
+:root {
+  color-scheme: light dark;
+  --clay-bg: #f1f2fa;
+  --clay-surface: #ffffff;
+  --clay-text: #23233a;
+  --clay-text-muted: #6b6c85;
+  --clay-primary: #5347d9;
+  --clay-primary-tint: #e5e2fb;
+  --clay-border: rgba(35, 35, 58, 0.08);
+  --clay-radius: 14px;
+  --clay-shadow: 0 2px 10px rgba(35, 35, 58, 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --clay-bg: #1b1d29;
+    --clay-surface: #262838;
+    --clay-text: #eceefa;
+    --clay-text-muted: #9698ac;
+    --clay-primary: #6c5fe8;
+    --clay-primary-tint: #332f57;
+    --clay-border: rgba(255, 255, 255, 0.06);
+    --clay-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 380px;
+  max-height: 560px;
+  overflow-y: auto;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  background: var(--clay-bg);
+  color: var(--clay-text);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--clay-border);
+}
+
+.logo {
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.shortcut-hint {
+  font-size: 11px;
+  color: var(--clay-text-muted);
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+.main {
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.current-page {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  font-size: 12px;
+  color: var(--clay-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.current-page .favicon {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.primary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 13px;
+  border: none;
+  border-radius: var(--clay-radius);
+  background: var(--clay-primary);
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--clay-shadow);
+  transition:
+    opacity 0.15s ease,
+    transform 0.1s ease;
+}
+
+.primary-button:hover {
+  opacity: 0.92;
+}
+
+.primary-button:active {
+  transform: scale(0.98);
+}
+
+.primary-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+.icon {
+  font-size: 16px;
+}
+
+.spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.status {
+  margin: -8px 0 0;
+  font-size: 12px;
+  text-align: center;
+}
+
+.status.error {
+  color: #d64545;
+}
+
+.status.success {
+  color: #2f9e5b;
+}
+
+.section-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--clay-text-muted);
+}
+
+.recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recent-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--clay-surface);
+  border: 1px solid var(--clay-border);
+  color: var(--clay-text);
+  text-decoration: none;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.12s ease;
+}
+
+.recent-item:hover {
+  background: var(--clay-primary-tint);
+}
+
+.recent-item .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--clay-primary);
+  flex-shrink: 0;
+}
+
+.muted {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--clay-text-muted);
+  line-height: 1.5;
+}
+
+.sign-in-note a {
+  color: var(--clay-primary);
+}
+
+.footer {
+  padding: 10px 18px 14px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--clay-text-muted);
+}
+
+.footer a {
+  color: var(--clay-primary);
+  text-decoration: none;
+}

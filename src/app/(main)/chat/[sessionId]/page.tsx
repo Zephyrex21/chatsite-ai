@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Share2, Download, Check, Globe2, Plus } from 'lucide-react';
 import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { ChatBubble } from '@/components/chat/ChatBubble';
@@ -62,6 +62,9 @@ function splitStreamedContent(raw: string): { content: string; sources?: Citatio
 export default function ChatPage() {
   const params = useParams<{ sessionId: string }>();
   const sessionId = params.sessionId;
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const autoAskedRef = useRef(false);
 
   const [session, setSession] = useState<SessionData | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -98,6 +101,29 @@ export default function ChatPage() {
       cancelled = true;
     };
   }, [sessionId]);
+
+  // Auto-sends a `?q=` query-param question once the session has loaded,
+  // for the Chrome extension's "ask about this selection" flow — it
+  // creates the session then navigates straight to `/chat/{id}?q=...`
+  // rather than requiring a second manual step to type the question in.
+  // Guarded by a ref (not just `messages.length === 0`) so React Strict
+  // Mode's intentional double-invoke in development can't send it twice,
+  // and the query param is stripped immediately via router.replace so a
+  // page refresh afterward doesn't re-trigger the same auto-send.
+  useEffect(() => {
+    if (!session || autoAskedRef.current) return;
+    const initialQuestion = searchParams.get('q');
+    if (!initialQuestion || messages.length > 0) return;
+
+    autoAskedRef.current = true;
+    router.replace(`/chat/${sessionId}`);
+    handleSend(initialQuestion);
+    // handleSend and messages are intentionally omitted — this effect is
+    // meant to fire exactly once, driven by `session` finishing its load,
+    // not by every subsequent change to the message list handleSend
+    // itself produces.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session]);
 
   useEffect(() => {
     scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth' });

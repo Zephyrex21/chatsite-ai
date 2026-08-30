@@ -47,6 +47,8 @@ describe('buildCitedSources', () => {
         siteUrl: 'https://example.com',
         siteTitle: 'Example',
         snippet: 'First chunk content.',
+        similarity: 0.9,
+        chunkIndex: 0,
       },
     ]);
   });
@@ -73,7 +75,7 @@ describe('buildCitedSources', () => {
   it('truncates a long chunk to a snippet rather than including the full text', () => {
     const chunks = [makeChunk('site-1', 'x'.repeat(1000))];
     const result = buildCitedSources('An answer[1].', chunks, siteLookup);
-    expect(result[0]?.snippet.length).toBeLessThanOrEqual(240);
+    expect(result[0]?.snippet.length).toBeLessThanOrEqual(600);
   });
 
   it('resolves citations across multiple sites correctly', () => {

@@ -15,6 +15,8 @@ export interface MessageSource {
   siteUrl: string;
   siteTitle: string | null;
   snippet: string;
+  similarity: number;
+  chunkIndex: number;
 }
 
 /**

@@ -8,6 +8,7 @@ import { ChatBubble } from '@/components/chat/ChatBubble';
 import { ChatComposer } from '@/components/chat/ChatComposer';
 import { SuggestedQuestions } from '@/components/chat/SuggestedQuestions';
 import type { CitationSource } from '@/components/chat/CitationBadge';
+import { CitationPanelProvider } from '@/components/chat/CitationPanel';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { withUserGeminiKeyHeader } from '@/lib/user-gemini-key';
@@ -241,112 +242,114 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex min-h-full flex-1 flex-col">
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pb-8 sm:px-6">
-        {loadError ? (
-          <p role="alert" className="mt-10 text-center text-(--clay-danger)">
-            {loadError}
-          </p>
-        ) : session ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-3">
-              <div className="flex-1">
-                <SitePreviewCard url={session.site.url} title={session.site.title} />
+    <CitationPanelProvider>
+      <div className="flex min-h-full flex-1 flex-col">
+        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pb-8 sm:px-6">
+          {loadError ? (
+            <p role="alert" className="mt-10 text-center text-(--clay-danger)">
+              {loadError}
+            </p>
+          ) : session ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-3">
+                <div className="flex-1">
+                  <SitePreviewCard url={session.site.url} title={session.site.title} />
+                </div>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  aria-label={shareCopied ? 'Link copied' : 'Copy a shareable link'}
+                  onClick={handleShare}
+                  isLoading={isSharing}
+                >
+                  {!isSharing && shareCopied ? (
+                    <Check className="h-5 w-5 text-(--clay-success)" aria-hidden="true" />
+                  ) : !isSharing ? (
+                    <Share2 className="h-5 w-5" aria-hidden="true" />
+                  ) : null}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  aria-label="Export conversation as Markdown"
+                  onClick={handleExport}
+                >
+                  <Download className="h-5 w-5" aria-hidden="true" />
+                </Button>
               </div>
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label={shareCopied ? 'Link copied' : 'Copy a shareable link'}
-                onClick={handleShare}
-                isLoading={isSharing}
-              >
-                {!isSharing && shareCopied ? (
-                  <Check className="h-5 w-5 text-(--clay-success)" aria-hidden="true" />
-                ) : !isSharing ? (
-                  <Share2 className="h-5 w-5" aria-hidden="true" />
-                ) : null}
-              </Button>
-              <Button
-                variant="secondary"
-                size="icon"
-                aria-label="Export conversation as Markdown"
-                onClick={handleExport}
-              >
-                <Download className="h-5 w-5" aria-hidden="true" />
-              </Button>
-            </div>
 
-            {/* Whole-site chat: shows how many extra pages are grounding
+              {/* Whole-site chat: shows how many extra pages are grounding
                 this conversation, and a way to pull in more. */}
-            <div className="flex items-center gap-2 px-1 text-xs text-(--clay-text-muted)">
-              <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
-              {session.additionalSources.length > 0 ? (
-                <span>
-                  Also grounded in {session.additionalSources.length} more page
-                  {session.additionalSources.length === 1 ? '' : 's'} from this site
-                </span>
-              ) : (
-                <span>Grounded in this one page</span>
-              )}
-              <button
-                type="button"
-                onClick={handleAddRelatedPages}
-                disabled={isAddingSources}
-                className="ml-1 inline-flex items-center gap-1 font-medium text-(--clay-primary) hover:underline disabled:opacity-60"
-              >
-                <Plus className="h-3 w-3" aria-hidden="true" />
-                {isAddingSources ? 'Looking…' : 'Add related pages'}
-              </button>
+              <div className="flex items-center gap-2 px-1 text-xs text-(--clay-text-muted)">
+                <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {session.additionalSources.length > 0 ? (
+                  <span>
+                    Also grounded in {session.additionalSources.length} more page
+                    {session.additionalSources.length === 1 ? '' : 's'} from this site
+                  </span>
+                ) : (
+                  <span>Grounded in this one page</span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleAddRelatedPages}
+                  disabled={isAddingSources}
+                  className="ml-1 inline-flex items-center gap-1 font-medium text-(--clay-primary) hover:underline disabled:opacity-60"
+                >
+                  <Plus className="h-3 w-3" aria-hidden="true" />
+                  {isAddingSources ? 'Looking…' : 'Add related pages'}
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-4 rounded-(--clay-radius-lg) bg-(--clay-surface) p-4 shadow-[var(--clay-shadow-out)]">
-            <Skeleton className="h-11 w-11 shrink-0 rounded-(--clay-radius-sm)" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-1/3" />
-              <Skeleton className="h-3 w-1/2" />
+          ) : (
+            <div className="flex items-center gap-4 rounded-(--clay-radius-lg) bg-(--clay-surface) p-4 shadow-[var(--clay-shadow-out)]">
+              <Skeleton className="h-11 w-11 shrink-0 rounded-(--clay-radius-sm)" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-1/3" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto py-2" aria-live="polite">
-          {messages.length === 0 && session ? (
-            <p className="mt-8 text-center text-(--clay-text-muted)">
-              Ask anything about {session.site.title ?? session.site.url}.
+          <div className="flex flex-1 flex-col gap-4 overflow-y-auto py-2" aria-live="polite">
+            {messages.length === 0 && session ? (
+              <p className="mt-8 text-center text-(--clay-text-muted)">
+                Ask anything about {session.site.title ?? session.site.url}.
+              </p>
+            ) : null}
+            {messages.map((message, index) => (
+              <ChatBubble
+                key={index}
+                role={message.role}
+                content={message.content}
+                sources={message.sources}
+                isStreaming={
+                  isAsking && index === messages.length - 1 && message.role === 'assistant'
+                }
+              />
+            ))}
+            <div ref={scrollAnchorRef} />
+          </div>
+
+          {askError ? (
+            <p role="alert" className="text-center text-sm text-(--clay-danger)">
+              {askError}
             </p>
           ) : null}
-          {messages.map((message, index) => (
-            <ChatBubble
-              key={index}
-              role={message.role}
-              content={message.content}
-              sources={message.sources}
-              isStreaming={
-                isAsking && index === messages.length - 1 && message.role === 'assistant'
-              }
+
+          {session && messages.length === 0 && session.suggestedQuestions.length > 0 ? (
+            <SuggestedQuestions
+              questions={session.suggestedQuestions}
+              onSelect={handleSend}
+              disabled={isAsking}
             />
-          ))}
-          <div ref={scrollAnchorRef} />
-        </div>
+          ) : null}
 
-        {askError ? (
-          <p role="alert" className="text-center text-sm text-(--clay-danger)">
-            {askError}
-          </p>
-        ) : null}
-
-        {session && messages.length === 0 && session.suggestedQuestions.length > 0 ? (
-          <SuggestedQuestions
-            questions={session.suggestedQuestions}
-            onSelect={handleSend}
-            disabled={isAsking}
-          />
-        ) : null}
-
-        <div className="sticky bottom-4">
-          <ChatComposer onSend={handleSend} disabled={isAsking || !session} />
-        </div>
-      </main>
-    </div>
+          <div className="sticky bottom-4">
+            <ChatComposer onSend={handleSend} disabled={isAsking || !session} />
+          </div>
+        </main>
+      </div>
+    </CitationPanelProvider>
   );
 }

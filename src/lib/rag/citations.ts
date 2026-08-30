@@ -10,10 +10,18 @@ export interface CitedSource {
   siteUrl: string;
   siteTitle: string | null;
   snippet: string;
+  /** Cosine similarity score (0-1) between the question and this chunk — surfaced in the citation panel as a confidence indicator. */
+  similarity: number;
+  /** Position of this chunk within its source page, for "excerpt N of the page"-style context in the citation panel. */
+  chunkIndex: number;
 }
 
 const CITATION_PATTERN = /\[(\d+)\]/g;
-const SNIPPET_MAX_CHARS = 240;
+// Wide enough for the citation panel to show a genuinely useful excerpt
+// (a few sentences of real context), not just a one-line teaser — this
+// used to back a small hover tooltip, now backs a dedicated panel with
+// room to read.
+const SNIPPET_MAX_CHARS = 600;
 
 /** Every distinct citation number appearing in the answer, ascending, deduplicated. */
 export function extractCitedIndices(answerText: string): number[] {
@@ -60,6 +68,8 @@ export function buildCitedSources(
       siteUrl: site.url,
       siteTitle: site.title,
       snippet: chunk.content.slice(0, SNIPPET_MAX_CHARS).trim(),
+      similarity: chunk.similarity,
+      chunkIndex: chunk.chunkIndex,
     });
   }
   return sources;

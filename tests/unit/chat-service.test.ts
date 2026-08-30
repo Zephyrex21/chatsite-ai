@@ -537,14 +537,18 @@ describe('ChatService', () => {
       expect(answer.startsWith('The answer is here[1].')).toBe(true);
       expect(answer).toContain('\u0000');
       const sourcesJson = answer.slice(answer.indexOf('\u0000') + 1);
-      expect(JSON.parse(sourcesJson).sources).toEqual([
-        {
-          index: 1,
-          siteUrl: 'https://example.com',
-          siteTitle: 'Example Domain',
-          snippet: 'Real page content here.',
-        },
-      ]);
+      const sources = JSON.parse(sourcesJson).sources;
+      expect(sources).toHaveLength(1);
+      expect(sources[0]).toMatchObject({
+        index: 1,
+        siteUrl: 'https://example.com',
+        siteTitle: 'Example Domain',
+        snippet: 'Real page content here.',
+        chunkIndex: 0,
+      });
+      // Cosine similarity between [0.9, 0.1, 0] and [1, 0, 0] — computed,
+      // not a literal, so checked with a tolerance rather than toEqual.
+      expect(sources[0].similarity).toBeCloseTo(0.9939, 3);
 
       expect(ai.receivedInstruction).toContain('--- EXCERPTS ---');
       expect(ai.receivedInstruction).not.toContain('--- PAGE:');

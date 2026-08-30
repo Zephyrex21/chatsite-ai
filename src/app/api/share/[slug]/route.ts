@@ -30,7 +30,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     const session = await chatService.getSharedSession(slug);
     return NextResponse.json({
       site: { url: session.site.url, title: session.site.title },
-      messages: session.messages.map((m) => ({ role: m.role, content: m.content })),
+      messages: session.messages.map((m) => ({
+        role: m.role,
+        content: m.content,
+        sources: m.sources ?? undefined,
+      })),
     });
   } catch (err) {
     if (err instanceof ChatError) {

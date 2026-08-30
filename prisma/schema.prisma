@@ -177,7 +177,7 @@ model Message {
   // user messages and for any assistant answer that didn't cite anything
   // (e.g. retrieval found nothing relevant, or the question was
   // conversational rather than about the page). Shape:
-  // Array<{ index: number; siteUrl: string; siteTitle: string | null; snippet: string }>
+  // Array<{ index: number; siteUrl: string; siteTitle: string | null; snippet: string; similarity: number; chunkIndex: number }>
   sources    Json?
   createdAt  DateTime    @default(now())
 

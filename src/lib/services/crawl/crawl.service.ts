@@ -14,18 +14,36 @@ const MAX_ADDITIONAL_PAGES = 4;
 // filtering out anything already in the session.
 const DISCOVERY_OVER_FETCH_FACTOR = 3;
 
+// A real /v2/crawl job (see startFullCrawl/syncCrawlProgress below) has
+// no per-request latency ceiling the way the synchronous methods above
+// do — it's a background job the person can watch progress on — so this
+// cap exists purely to bound Firecrawl credit spend per crawl to
+// something a portfolio project's free-tier account can sustain, not to
+// bound how long a single request takes.
+export const MAX_CRAWL_PAGES = 20;
+
+export interface CrawlProgress {
+  status: 'scraping' | 'completed' | 'failed';
+  /** Firecrawl's total discovered-so-far count, for "X/Y pages" progress UI. */
+  pagesFound: number;
+  /** Firecrawl's completed-so-far count. */
+  pagesScraped: number;
+  /** Every page successfully ingested+indexed this sync — safe to link to a session even on a repeat call, since addSource is an upsert. */
+  indexedSites: ScrapeResult[];
+}
+
 /**
- * Orchestrates "whole-site chat": discover a handful of same-domain pages
- * related to a session's primary URL, scrape and index each one (reusing
- * ScrapingService's existing per-URL cache and RetrievalService's
- * per-site chunk cache — a page already known from an earlier session
- * costs nothing extra here), and hand back which ones actually succeeded
- * for the caller to link to the session.
+ * Orchestrates two related but distinct "whole-site chat" features:
  *
- * Scrapes sequentially rather than in parallel — deliberately gentler on
- * Firecrawl's rate limits than bursting several concurrent requests, at
- * the cost of this taking a few seconds longer than the parallel version
- * would.
+ * 1. discoverAndIndexRelatedPages — Phase 6's synchronous "add a few
+ *    related pages" (Firecrawl's /v2/map), unchanged below.
+ * 2. startFullCrawl / syncCrawlProgress — the real async full-site crawl
+ *    (Firecrawl's /v2/crawl) deferred out of Phase 6 (see
+ *    docs/adr-0001-tech-stack.md) and now built as its own feature.
+ *
+ * Both reuse ScrapingService's per-URL cache and RetrievalService's
+ * per-site chunk cache, so a page already known from an earlier session
+ * or an earlier "add related pages" call costs nothing extra here.
  */
 export class CrawlService {
   constructor(
@@ -61,5 +79,52 @@ export class CrawlService {
       }
     }
     return results;
+  }
+
+  /** Starts a Firecrawl crawl job for the given root URL. Returns Firecrawl's job id to store and poll. */
+  async startFullCrawl(rootUrl: string): Promise<string> {
+    return this.provider.startCrawl(rootUrl, MAX_CRAWL_PAGES);
+  }
+
+  /**
+   * Re-checks a crawl job's status and ingests whatever pages have
+   * completed so far. Safe to call repeatedly on the same job (each
+   * client poll calls this) — Firecrawl's status response is cumulative,
+   * and ScrapingService.ingestScrapedContent + RetrievalService's own
+   * per-site caching make re-processing an already-seen page a cheap
+   * no-op rather than wasted work.
+   *
+   * Propagates a ScraperError if Firecrawl itself can't be reached or
+   * returns something unparseable — deliberately not swallowed here,
+   * since inventing a fallback progress value would either fabricate
+   * fake numbers or silently reset real ones. The caller (the polling
+   * route) catches this and just serves the job's last-known stored
+   * state, so one flaky poll degrades to "no update this round" rather
+   * than surfacing as an error to someone watching a progress bar.
+   */
+  async syncCrawlProgress(firecrawlJobId: string): Promise<CrawlProgress> {
+    const status = await this.provider.getCrawlStatus(firecrawlJobId);
+
+    const indexedSites: ScrapeResult[] = [];
+    for (const page of status.pages) {
+      try {
+        const site = await this.scrapingService.ingestScrapedContent(page);
+        await this.retrievalService.ensureIndexed(site);
+        indexedSites.push(site);
+      } catch {
+        // One page failing to index shouldn't fail the whole sync — it
+        // simply won't be linked to the session yet; a later poll (once
+        // whatever caused this fails intermittently, like an embedding
+        // API hiccup) can pick it up again since it's still in
+        // Firecrawl's cumulative `data` list.
+      }
+    }
+
+    return {
+      status: status.status,
+      pagesFound: status.total,
+      pagesScraped: status.completed,
+      indexedSites,
+    };
   }
 }

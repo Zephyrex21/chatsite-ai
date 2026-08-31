@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { ScrapingService } from '@/lib/services/scraping/scraping.service';
 import {
   ScraperError,
+  type CrawlStatus,
   type ScrapedContent,
   type ScraperProvider,
 } from '@/lib/services/scraping/types';
@@ -27,9 +28,15 @@ class FakeScraperProvider implements ScraperProvider {
   }
 
   // Not exercised by ScrapingService's own tests (only CrawlService calls
-  // this) — present purely to satisfy the ScraperProvider interface.
+  // these) — present purely to satisfy the ScraperProvider interface.
   async discoverLinks(): Promise<string[]> {
     return [];
+  }
+  async startCrawl(): Promise<string> {
+    return 'unused-job-id';
+  }
+  async getCrawlStatus(): Promise<CrawlStatus> {
+    return { status: 'completed', total: 0, completed: 0, pages: [] };
   }
 }
 
@@ -219,5 +226,51 @@ describe('ScrapingService', () => {
     const result = await service.scrapeUrl('https://example.com');
 
     expect(result.suggestedQuestions).toEqual(['What is this site about?', 'Who built it?']);
+  });
+});
+
+describe('ScrapingService.ingestScrapedContent', () => {
+  it('persists the given content without ever calling the provider', async () => {
+    const provider = new FakeScraperProvider(sampleContent);
+    const repository = new FakeScrapedSiteRepository();
+    const service = new ScrapingService(provider, repository);
+
+    const result = await service.ingestScrapedContent({
+      url: 'https://example.com/crawled-page',
+      title: 'A Crawled Page',
+      markdown: '# A Crawled Page\n\nFound via a crawl job, not a direct scrape.',
+      wordCount: 8,
+    });
+
+    expect(provider.calls).toHaveLength(0);
+    expect(result.fromCache).toBe(false);
+    expect(result.title).toBe('A Crawled Page');
+
+    const cached = await repository.findFreshByUrl('https://example.com/crawled-page');
+    expect(cached).not.toBeNull();
+  });
+
+  it('overwrites an existing cache entry for the same URL', async () => {
+    const provider = new FakeScraperProvider(sampleContent);
+    const repository = new FakeScrapedSiteRepository();
+    repository.seed('https://example.com/crawled-page', {
+      id: 'seeded-id-4',
+      url: 'https://example.com/crawled-page',
+      title: 'Stale Title',
+      markdown: 'stale markdown',
+      wordCount: 2,
+      expiresAt: new Date(Date.now() + 60_000),
+      suggestedQuestions: [],
+    });
+    const service = new ScrapingService(provider, repository);
+
+    const result = await service.ingestScrapedContent({
+      url: 'https://example.com/crawled-page',
+      title: 'Fresh Title',
+      markdown: 'fresh markdown from the crawl',
+      wordCount: 5,
+    });
+
+    expect(result.title).toBe('Fresh Title');
   });
 });

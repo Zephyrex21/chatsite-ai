@@ -1,6 +1,6 @@
 import { validatePublicUrl } from '@/lib/validation/url';
 import type { ScrapedSiteRepository } from '@/lib/repositories/scraped-site.repository';
-import { ScraperError, type ScraperProvider } from './types';
+import { ScraperError, type ScrapedContent, type ScraperProvider } from './types';
 
 export interface ScrapeResult {
   id: string;
@@ -55,6 +55,38 @@ export class ScrapingService {
       title: scraped.title,
       markdown: scraped.markdown,
       wordCount: scraped.wordCount,
+    });
+
+    return {
+      id: saved.id,
+      url: saved.url,
+      title: saved.title,
+      markdown: saved.markdown,
+      wordCount: saved.wordCount,
+      fromCache: false,
+      suggestedQuestions: saved.suggestedQuestions,
+    };
+  }
+
+  /**
+   * Persists content that was already fetched by some other path — right
+   * now, exclusively a Firecrawl crawl job's per-page results (see
+   * CrawlService.syncCrawlProgress) — without spending a second scrape
+   * credit. Every full-site crawl page arrives with its markdown already
+   * in hand; routing it through scrapeUrl() would call provider.scrape()
+   * again on a cache miss and silently double the credit cost of every
+   * crawled page. Still validated and cached exactly like a direct
+   * scrape, so retrieval/citations can't tell the difference afterward.
+   */
+  async ingestScrapedContent(content: ScrapedContent): Promise<ScrapeResult> {
+    const validation = validatePublicUrl(content.url);
+    const url = validation.valid ? validation.normalized : content.url;
+
+    const saved = await this.repository.upsert({
+      url,
+      title: content.title,
+      markdown: content.markdown,
+      wordCount: content.wordCount,
     });
 
     return {

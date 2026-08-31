@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Share2, Download, Check, Globe2, Plus } from 'lucide-react';
+import { Share2, Download, Check, Globe2, Plus, Search } from 'lucide-react';
 import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { ChatBubble } from '@/components/chat/ChatBubble';
 import { ChatComposer } from '@/components/chat/ChatComposer';
@@ -31,6 +31,19 @@ interface SessionData {
   suggestedQuestions: string[];
   additionalSources: AdditionalSource[];
 }
+
+interface CrawlProgressState {
+  pagesFound: number;
+  pagesScraped: number;
+  pagesLimit: number;
+}
+
+// Mirrors CrawlService.MAX_CRAWL_PAGES (src/lib/services/crawl/crawl.service.ts)
+// — kept as a plain display constant here rather than importing the
+// server-side service into the client bundle just for one number.
+const CRAWL_PAGES_DISPLAY_CAP = 20;
+
+const CRAWL_POLL_INTERVAL_MS = 4000;
 
 /**
  * Splits a raw streamed buffer into display content and (if present)
@@ -75,6 +88,11 @@ export default function ChatPage() {
   const [isSharing, setIsSharing] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [isAddingSources, setIsAddingSources] = useState(false);
+  const [crawlStatus, setCrawlStatus] = useState<
+    'idle' | 'confirm' | 'starting' | 'scraping' | 'completed' | 'failed'
+  >('idle');
+  const [crawlJobId, setCrawlJobId] = useState<string | null>(null);
+  const [crawlProgress, setCrawlProgress] = useState<CrawlProgressState | null>(null);
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -224,6 +242,80 @@ export default function ChatPage() {
     }
   }
 
+  // Polls a running crawl job every few seconds. Guarded so it never
+  // polls once the job has reached a terminal state — the effect's own
+  // dependency on crawlStatus re-runs it on every status change, and the
+  // early return below simply declines to schedule a new interval once
+  // that change is 'completed' or 'failed', which is what actually stops
+  // the polling (rather than any explicit "stop" call).
+  useEffect(() => {
+    if (!crawlJobId || crawlStatus === 'completed' || crawlStatus === 'failed') return;
+
+    let cancelled = false;
+
+    async function poll() {
+      try {
+        const response = await fetch(`/api/crawl/${crawlJobId}`, {
+          headers: withUserGeminiKeyHeader(),
+        });
+        const data = await response.json();
+        if (cancelled || !response.ok) return;
+
+        setCrawlProgress({
+          pagesFound: data.pagesFound,
+          pagesScraped: data.pagesScraped,
+          pagesLimit: data.pagesLimit,
+        });
+        if (data.addedSources?.length > 0) {
+          setSession((prev) =>
+            prev
+              ? { ...prev, additionalSources: [...prev.additionalSources, ...data.addedSources] }
+              : prev,
+          );
+        }
+        if (data.status === 'completed' || data.status === 'failed') {
+          setCrawlStatus(data.status);
+        } else {
+          setCrawlStatus('scraping');
+        }
+      } catch {
+        // A single missed poll isn't worth surfacing — the next interval
+        // tries again automatically.
+      }
+    }
+
+    poll();
+    const interval = setInterval(poll, CRAWL_POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [crawlJobId, crawlStatus]);
+
+  async function handleStartCrawl() {
+    setCrawlStatus('starting');
+    setAskError(null);
+    try {
+      const response = await fetch('/api/crawl', {
+        method: 'POST',
+        headers: withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ sessionId }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setAskError(data.error ?? 'Could not start the crawl.');
+        setCrawlStatus('idle');
+        return;
+      }
+      setCrawlProgress({ pagesFound: 0, pagesScraped: 0, pagesLimit: data.pagesLimit });
+      setCrawlJobId(data.jobId);
+      setCrawlStatus(data.status === 'completed' ? 'completed' : 'scraping');
+    } catch {
+      setAskError('Could not reach the server. Check your connection.');
+      setCrawlStatus('idle');
+    }
+  }
+
   function handleExport() {
     if (!session) return;
     const lines = [
@@ -300,6 +392,77 @@ export default function ChatPage() {
                   {isAddingSources ? 'Looking…' : 'Add related pages'}
                 </button>
               </div>
+
+              {/* Full-site crawl: a slower, deeper alternative to "Add
+                related pages" above — an async Firecrawl job covering up
+                to CRAWL_PAGES_DISPLAY_CAP pages instead of a handful. */}
+              {crawlStatus === 'idle' ? (
+                <div className="px-1">
+                  <button
+                    type="button"
+                    onClick={() => setCrawlStatus('confirm')}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-(--clay-primary) hover:underline"
+                  >
+                    <Search className="h-3 w-3" aria-hidden="true" />
+                    Crawl entire site
+                  </button>
+                </div>
+              ) : crawlStatus === 'confirm' ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs text-(--clay-text-muted) dark:bg-white/5">
+                  <span>
+                    This may use up to {CRAWL_PAGES_DISPLAY_CAP} Firecrawl credits and take a minute
+                    or two.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleStartCrawl}
+                    className="font-semibold text-(--clay-primary) hover:underline"
+                  >
+                    Start crawl
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCrawlStatus('idle')}
+                    className="hover:underline"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 px-1 text-xs text-(--clay-text-muted)">
+                  <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {crawlStatus === 'starting' || !crawlProgress
+                      ? 'Starting crawl…'
+                      : crawlStatus === 'scraping'
+                        ? `Crawling site… ${crawlProgress.pagesScraped}/${Math.max(crawlProgress.pagesFound, crawlProgress.pagesScraped, 1)} pages`
+                        : crawlStatus === 'completed'
+                          ? `Crawl complete — ${crawlProgress.pagesScraped} page${crawlProgress.pagesScraped === 1 ? '' : 's'} scraped`
+                          : 'The crawl did not finish. Try again later.'}
+                  </span>
+                  {crawlStatus === 'scraping' && crawlProgress ? (
+                    <span
+                      className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-black/10 dark:bg-white/10"
+                      role="img"
+                      aria-label="Crawl progress"
+                    >
+                      <span
+                        className="block h-full rounded-full bg-(--clay-primary) transition-[width]"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(
+                              (crawlProgress.pagesScraped /
+                                Math.max(crawlProgress.pagesFound, crawlProgress.pagesLimit, 1)) *
+                                100,
+                            ),
+                          )}%`,
+                        }}
+                      />
+                    </span>
+                  ) : null}
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex items-center gap-4 rounded-(--clay-radius-lg) bg-(--clay-surface) p-4 shadow-[var(--clay-shadow-out)]">

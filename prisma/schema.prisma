@@ -139,9 +139,56 @@ model ChatSession {
 
   messages          Message[]
   additionalSources ChatSessionSource[]
+  crawlJobs         CrawlJob[]
 
   @@index([userId])
   @@map("chat_sessions")
+}
+
+/**
+ * Tracks one Firecrawl `/v2/crawl` async job for "chat with the whole
+ * site" (see docs/adr-0001-tech-stack.md's "Full-site crawl mode deferred
+ * out of Phase 6" — this is that deferred feature). Deliberately separate
+ * from ChatSessionSource: a crawl job is a unit of *work in progress*
+ * (has a status, a page count, can fail), while ChatSessionSource rows
+ * are the durable result once a page's content is actually indexed and
+ * linked — the same join table Phase 6's "Add related pages" already
+ * writes into, so both features feed the same retrieval path.
+ *
+ * There's no background worker on this app's serverless deployment, so
+ * progress is synced on a pull basis: each `GET /api/crawl/[jobId]` poll
+ * from the client re-checks Firecrawl's status and ingests whatever
+ * pages have completed since — see CrawlService.syncCrawlProgress().
+ */
+model CrawlJob {
+  id             String         @id @default(cuid())
+  sessionId      String
+  session        ChatSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  rootUrl        String
+  firecrawlJobId String
+  status         CrawlJobStatus @default(pending)
+  // The `limit` this job was started with (see CrawlService.MAX_CRAWL_PAGES)
+  // — stored per-job rather than read from a shared constant so a change
+  // to that constant later doesn't retroactively misdescribe old jobs.
+  pagesLimit     Int
+  // Firecrawl's own `total` (pages it discovered to crawl, capped by
+  // pagesLimit) and `completed` (how many it has scraped so far) — see
+  // FirecrawlProvider.getCrawlStatus().
+  pagesFound     Int            @default(0)
+  pagesScraped   Int            @default(0)
+  errorMessage   String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([sessionId])
+  @@map("crawl_jobs")
+}
+
+enum CrawlJobStatus {
+  pending
+  scraping
+  completed
+  failed
 }
 
 /**

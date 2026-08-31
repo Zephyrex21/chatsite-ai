@@ -11,6 +11,28 @@ export interface ScrapedContent {
   wordCount: number;
 }
 
+/**
+ * One page's content from a Firecrawl `/v2/crawl` job's results — the
+ * same shape as ScrapedContent (a crawl page and a single scrape return
+ * identically-shaped data from Firecrawl), kept as a separate type
+ * because a crawl page arrives already scraped and must never be run
+ * through `scrape()` again (see ScrapingService.ingestScrapedContent's
+ * doc comment for why that matters).
+ */
+export type CrawlPageResult = ScrapedContent;
+
+export type CrawlJobState = 'scraping' | 'completed' | 'failed';
+
+export interface CrawlStatus {
+  status: CrawlJobState;
+  /** Total pages Firecrawl has discovered for this job (capped by the limit it was started with). */
+  total: number;
+  /** How many of those pages Firecrawl has finished scraping so far. */
+  completed: number;
+  /** Every page scraped so far — cumulative across polls, not just new-since-last-check. */
+  pages: CrawlPageResult[];
+}
+
 export type ScraperErrorCode =
   | 'INVALID_URL'
   | 'UNREACHABLE'
@@ -51,4 +73,20 @@ export interface ScraperProvider {
    * failure here, not an error.
    */
   discoverLinks(url: string, limit: number): Promise<string[]>;
+  /**
+   * Starts a real Firecrawl `/v2/crawl` job (fully async, unlike
+   * scrape/discoverLinks) and returns Firecrawl's job id to poll later.
+   * Throws ScraperError on failure — starting a crawl is a deliberate,
+   * user-initiated action, so (unlike discoverLinks) a failure here
+   * should surface, not silently degrade.
+   */
+  startCrawl(url: string, limit: number): Promise<string>;
+  /**
+   * Polls a previously-started crawl job. Throws ScraperError on a
+   * genuine failure to reach Firecrawl or parse its response — the
+   * caller (CrawlService.syncCrawlProgress) is a polling loop that can
+   * tolerate one failed check and simply try again next interval, so
+   * this doesn't need discoverLinks' fail-soft "return empty" approach.
+   */
+  getCrawlStatus(jobId: string): Promise<CrawlStatus>;
 }

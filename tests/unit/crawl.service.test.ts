@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { CrawlService } from '@/lib/services/crawl/crawl.service';
-import type { ScraperProvider, ScrapedContent } from '@/lib/services/scraping/types';
+import { CrawlService, MAX_CRAWL_PAGES } from '@/lib/services/crawl/crawl.service';
+import type { ScraperProvider, ScrapedContent, CrawlStatus } from '@/lib/services/scraping/types';
 import { ScrapingService } from '@/lib/services/scraping/scraping.service';
 import type {
   ScrapedSiteRepository,
@@ -10,6 +10,13 @@ import type { RetrievalService, IndexableSite } from '@/lib/rag/retrieval.servic
 
 class FakeProvider implements ScraperProvider {
   public discoverLinksCalls: Array<{ url: string; limit: number }> = [];
+  public startCrawlCalls: Array<{ url: string; limit: number }> = [];
+  public crawlStatusResult: CrawlStatus | (() => Promise<CrawlStatus>) = {
+    status: 'completed',
+    total: 0,
+    completed: 0,
+    pages: [],
+  };
   constructor(
     private readonly links: string[],
     private readonly scrapeResult: (url: string) => Promise<ScrapedContent>,
@@ -22,6 +29,17 @@ class FakeProvider implements ScraperProvider {
   async discoverLinks(url: string, limit: number): Promise<string[]> {
     this.discoverLinksCalls.push({ url, limit });
     return this.links;
+  }
+
+  async startCrawl(url: string, limit: number): Promise<string> {
+    this.startCrawlCalls.push({ url, limit });
+    return 'fake-job-id';
+  }
+
+  async getCrawlStatus(): Promise<CrawlStatus> {
+    return typeof this.crawlStatusResult === 'function'
+      ? this.crawlStatusResult()
+      : this.crawlStatusResult;
   }
 }
 
@@ -163,5 +181,121 @@ describe('CrawlService', () => {
     ]);
 
     expect(result).toEqual([]);
+  });
+});
+
+describe('CrawlService.startFullCrawl', () => {
+  it('starts a crawl via the provider capped at MAX_CRAWL_PAGES and returns the job id', async () => {
+    const provider = new FakeProvider([], makeScrapeResult);
+    const scrapingService = new ScrapingService(provider, new FakeScrapedSiteRepository());
+    const retrievalService = new FakeRetrievalService();
+    const crawlService = new CrawlService(
+      provider,
+      scrapingService,
+      retrievalService as unknown as RetrievalService,
+    );
+
+    const jobId = await crawlService.startFullCrawl('https://example.com');
+
+    expect(jobId).toBe('fake-job-id');
+    expect(provider.startCrawlCalls).toEqual([
+      { url: 'https://example.com', limit: MAX_CRAWL_PAGES },
+    ]);
+  });
+});
+
+describe('CrawlService.syncCrawlProgress', () => {
+  it('ingests every page in the crawl status and reports progress counts', async () => {
+    const provider = new FakeProvider([], makeScrapeResult);
+    provider.crawlStatusResult = {
+      status: 'scraping',
+      total: 5,
+      completed: 2,
+      pages: [
+        { url: 'https://example.com', title: 'Home', markdown: '# Home', wordCount: 1 },
+        { url: 'https://example.com/about', title: 'About', markdown: '# About', wordCount: 1 },
+      ],
+    };
+    const scrapingService = new ScrapingService(provider, new FakeScrapedSiteRepository());
+    const retrievalService = new FakeRetrievalService();
+    const crawlService = new CrawlService(
+      provider,
+      scrapingService,
+      retrievalService as unknown as RetrievalService,
+    );
+
+    const progress = await crawlService.syncCrawlProgress('job-1');
+
+    expect(progress.status).toBe('scraping');
+    expect(progress.pagesFound).toBe(5);
+    expect(progress.pagesScraped).toBe(2);
+    expect(progress.indexedSites.map((s) => s.url)).toEqual([
+      'https://example.com/',
+      'https://example.com/about',
+    ]);
+    expect(retrievalService.indexedSites).toHaveLength(2);
+  });
+
+  it('reports a completed status once Firecrawl finishes', async () => {
+    const provider = new FakeProvider([], makeScrapeResult);
+    provider.crawlStatusResult = { status: 'completed', total: 3, completed: 3, pages: [] };
+    const scrapingService = new ScrapingService(provider, new FakeScrapedSiteRepository());
+    const retrievalService = new FakeRetrievalService();
+    const crawlService = new CrawlService(
+      provider,
+      scrapingService,
+      retrievalService as unknown as RetrievalService,
+    );
+
+    const progress = await crawlService.syncCrawlProgress('job-1');
+
+    expect(progress.status).toBe('completed');
+    expect(progress.indexedSites).toEqual([]);
+  });
+
+  it('propagates a provider failure rather than swallowing it', async () => {
+    const provider = new FakeProvider([], makeScrapeResult);
+    provider.crawlStatusResult = () => Promise.reject(new Error('firecrawl unreachable'));
+    const scrapingService = new ScrapingService(provider, new FakeScrapedSiteRepository());
+    const retrievalService = new FakeRetrievalService();
+    const crawlService = new CrawlService(
+      provider,
+      scrapingService,
+      retrievalService as unknown as RetrievalService,
+    );
+
+    await expect(crawlService.syncCrawlProgress('job-1')).rejects.toThrow('firecrawl unreachable');
+  });
+
+  it('skips a page that fails to index rather than aborting the whole sync', async () => {
+    class PartlyThrowingRetrievalService {
+      public indexedSites: IndexableSite[] = [];
+      async ensureIndexed(site: IndexableSite): Promise<void> {
+        if (site.markdown.includes('Broken')) throw new Error('embedding failed');
+        this.indexedSites.push(site);
+      }
+    }
+
+    const provider = new FakeProvider([], makeScrapeResult);
+    provider.crawlStatusResult = {
+      status: 'scraping',
+      total: 2,
+      completed: 2,
+      pages: [
+        { url: 'https://example.com/broken', title: null, markdown: '# Broken', wordCount: 1 },
+        { url: 'https://example.com/fine', title: null, markdown: '# Fine', wordCount: 1 },
+      ],
+    };
+    const scrapingService = new ScrapingService(provider, new FakeScrapedSiteRepository());
+    const retrievalService = new PartlyThrowingRetrievalService();
+    const crawlService = new CrawlService(
+      provider,
+      scrapingService,
+      retrievalService as unknown as RetrievalService,
+    );
+
+    const progress = await crawlService.syncCrawlProgress('job-1');
+
+    expect(progress.indexedSites.map((s) => s.url)).toEqual(['https://example.com/fine']);
   });
 });

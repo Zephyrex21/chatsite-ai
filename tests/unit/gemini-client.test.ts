@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GeminiClient, parseSuggestedQuestions } from '@/lib/ai/gemini-client';
+import { GeminiClient, parseSuggestedQuestions, parseExtractedRows } from '@/lib/ai/gemini-client';
 import { AiError } from '@/lib/ai/types';
 
 describe('GeminiClient', () => {
@@ -49,6 +49,68 @@ describe('GeminiClient', () => {
     await expect(client.embedTexts({ texts: [], taskType: 'RETRIEVAL_QUERY' })).resolves.toEqual(
       [],
     );
+  });
+
+  it('extractStructuredData throws an AiError when constructed with an empty key', async () => {
+    const client = new GeminiClient('');
+    await expect(
+      client.extractStructuredData({
+        markdown: '# Pricing\n\nBasic: $9/mo',
+        siteLabel: 'https://example.com',
+        instructions: 'Extract pricing.',
+        schema: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { plan: { type: 'string', description: 'Plan name' } },
+            required: ['plan'],
+          },
+        },
+      }),
+    ).rejects.toBeInstanceOf(AiError);
+  });
+});
+
+describe('parseExtractedRows', () => {
+  it('parses a clean JSON array of flat objects', () => {
+    const result = parseExtractedRows('[{"plan":"Basic","price":"$9/mo"}]');
+    expect(result).toEqual([{ plan: 'Basic', price: '$9/mo' }]);
+  });
+
+  it('returns [] for undefined input', () => {
+    expect(parseExtractedRows(undefined)).toEqual([]);
+  });
+
+  it('returns [] for malformed JSON rather than throwing', () => {
+    expect(parseExtractedRows('not json at all')).toEqual([]);
+  });
+
+  it('returns [] when the parsed value is valid JSON but not an array', () => {
+    expect(parseExtractedRows('{"plan": "not an array"}')).toEqual([]);
+  });
+
+  it('returns an empty array for a genuinely empty extraction (e.g. no pricing on the page)', () => {
+    expect(parseExtractedRows('[]')).toEqual([]);
+  });
+
+  it('skips non-object entries (a stray string or number in the array) rather than throwing', () => {
+    const result = parseExtractedRows('[{"plan":"Basic"}, "oops", 42, null]');
+    expect(result).toEqual([{ plan: 'Basic' }]);
+  });
+
+  it('skips array entries (arrays are typeof "object" in JS but not a valid row)', () => {
+    const result = parseExtractedRows('[{"plan":"Basic"}, ["not", "a", "row"]]');
+    expect(result).toEqual([{ plan: 'Basic' }]);
+  });
+
+  it('coerces a non-string field value to a string rather than dropping the row', () => {
+    const result = parseExtractedRows('[{"plan":"Basic","monthlyPrice":9}]');
+    expect(result).toEqual([{ plan: 'Basic', monthlyPrice: '9' }]);
+  });
+
+  it('caps the result at 200 rows even if the model returns more', () => {
+    const many = JSON.stringify(Array.from({ length: 250 }, (_, i) => ({ plan: `Plan ${i}` })));
+    expect(parseExtractedRows(many)).toHaveLength(200);
   });
 });
 

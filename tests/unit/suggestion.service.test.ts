@@ -23,6 +23,10 @@ class FakeAiClient implements AiClient {
   async embedTexts(): Promise<number[][]> {
     return [];
   }
+
+  async extractStructuredData(): Promise<Record<string, string>[]> {
+    return [];
+  }
 }
 
 class FakeScrapedSiteRepository implements ScrapedSiteRepository {

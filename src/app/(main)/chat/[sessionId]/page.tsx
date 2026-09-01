@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Share2, Download, Check, Globe2, Plus, Search } from 'lucide-react';
+import { Share2, Download, Check, Globe2, Plus, Search, Table2 } from 'lucide-react';
 import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { ChatBubble } from '@/components/chat/ChatBubble';
 import { ChatComposer } from '@/components/chat/ChatComposer';
@@ -12,6 +12,7 @@ import { CitationPanelProvider } from '@/components/chat/CitationPanel';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { withUserGeminiKeyHeader } from '@/lib/user-gemini-key';
+import { EXTRACTION_PRESETS } from '@/lib/ai/extraction-presets';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -38,12 +39,32 @@ interface CrawlProgressState {
   pagesLimit: number;
 }
 
+interface ExtractionColumnState {
+  key: string;
+  label: string;
+}
+
+interface ExtractionResultState {
+  presetId: string;
+  presetLabel: string;
+  columns: ExtractionColumnState[];
+  rows: Record<string, string>[];
+}
+
 // Mirrors CrawlService.MAX_CRAWL_PAGES (src/lib/services/crawl/crawl.service.ts)
 // — kept as a plain display constant here rather than importing the
 // server-side service into the client bundle just for one number.
 const CRAWL_PAGES_DISPLAY_CAP = 20;
 
 const CRAWL_POLL_INTERVAL_MS = 4000;
+
+/** Quotes a CSV field only when it actually needs it (contains a comma, quote, or newline) — matches how spreadsheet apps write CSV, so the exported file opens cleanly rather than every cell being needlessly quoted. */
+function csvEscape(value: string): string {
+  if (/[",\n\r]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
 
 /**
  * Splits a raw streamed buffer into display content and (if present)
@@ -93,6 +114,11 @@ export default function ChatPage() {
   >('idle');
   const [crawlJobId, setCrawlJobId] = useState<string | null>(null);
   const [crawlProgress, setCrawlProgress] = useState<CrawlProgressState | null>(null);
+  const [extractStatus, setExtractStatus] = useState<
+    'idle' | 'choosing' | 'loading' | 'done' | 'error'
+  >('idle');
+  const [extractResult, setExtractResult] = useState<ExtractionResultState | null>(null);
+  const [extractError, setExtractError] = useState<string | null>(null);
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -316,6 +342,56 @@ export default function ChatPage() {
     }
   }
 
+  async function handleExtract(presetId: string) {
+    setExtractStatus('loading');
+    try {
+      const response = await fetch('/api/extract', {
+        method: 'POST',
+        headers: withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ sessionId, presetId }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setExtractError(data.error ?? 'Could not extract data from this page.');
+        setExtractStatus('error');
+        return;
+      }
+      setExtractResult(data);
+      setExtractStatus('done');
+    } catch {
+      setExtractError('Could not reach the server. Check your connection.');
+      setExtractStatus('error');
+    }
+  }
+
+  function handleDownloadExtractJson() {
+    if (!extractResult) return;
+    const blob = new Blob([JSON.stringify(extractResult.rows, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `chatsite-${extractResult.presetId}-${sessionId}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function handleDownloadExtractCsv() {
+    if (!extractResult) return;
+    const header = extractResult.columns.map((col) => csvEscape(col.label)).join(',');
+    const lines = extractResult.rows.map((row) =>
+      extractResult.columns.map((col) => csvEscape(row[col.key] ?? '')).join(','),
+    );
+    const blob = new Blob([[header, ...lines].join('\r\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `chatsite-${extractResult.presetId}-${sessionId}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   function handleExport() {
     if (!session) return;
     const lines = [
@@ -463,6 +539,131 @@ export default function ChatPage() {
                   ) : null}
                 </div>
               )}
+
+              {/* Structured extraction: pulls a table (pricing, products,
+                or contact info) out of the primary page instead of a
+                chat answer — Phase 13's "Extract as data". */}
+              {extractStatus === 'idle' ? (
+                <div className="px-1">
+                  <button
+                    type="button"
+                    onClick={() => setExtractStatus('choosing')}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-(--clay-primary) hover:underline"
+                  >
+                    <Table2 className="h-3 w-3" aria-hidden="true" />
+                    Extract as data
+                  </button>
+                </div>
+              ) : extractStatus === 'choosing' ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs dark:bg-white/5">
+                  <span className="text-(--clay-text-muted)">What should I pull out?</span>
+                  {EXTRACTION_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => handleExtract(preset.id)}
+                      title={preset.description}
+                      className="rounded-full bg-(--clay-surface) px-2.5 py-1 font-medium text-(--clay-primary) shadow-[var(--clay-shadow-out)] transition-colors hover:bg-(--clay-primary) hover:text-white"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setExtractStatus('idle')}
+                    className="text-(--clay-text-muted) hover:underline"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : extractStatus === 'loading' ? (
+                <div className="px-1 text-xs text-(--clay-text-muted)">
+                  Extracting from the page…
+                </div>
+              ) : extractStatus === 'error' ? (
+                <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-(--clay-danger)">
+                  <span>{extractError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setExtractStatus('idle')}
+                    className="hover:underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              ) : extractResult ? (
+                <div className="overflow-hidden rounded-(--clay-radius-md) bg-(--clay-surface) shadow-[var(--clay-shadow-out)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/5 px-3 py-2 dark:border-white/10">
+                    <span className="text-xs font-semibold text-(--clay-text)">
+                      {extractResult.presetLabel} — {extractResult.rows.length} row
+                      {extractResult.rows.length === 1 ? '' : 's'}
+                    </span>
+                    <div className="flex items-center gap-3 text-xs">
+                      {extractResult.rows.length > 0 ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handleDownloadExtractCsv}
+                            className="font-medium text-(--clay-primary) hover:underline"
+                          >
+                            Download CSV
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleDownloadExtractJson}
+                            className="font-medium text-(--clay-primary) hover:underline"
+                          >
+                            Download JSON
+                          </button>
+                        </>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setExtractStatus('idle')}
+                        className="text-(--clay-text-muted) hover:underline"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                  {extractResult.rows.length === 0 ? (
+                    <p className="px-3 py-4 text-xs text-(--clay-text-muted)">
+                      Nothing matching this category was found on the page.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-black/5 text-(--clay-text-muted) dark:border-white/10">
+                            {extractResult.columns.map((col) => (
+                              <th key={col.key} className="px-3 py-2 font-medium">
+                                {col.label}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {extractResult.rows.map((row, i) => (
+                            <tr
+                              key={i}
+                              className="border-b border-black/5 last:border-0 dark:border-white/10"
+                            >
+                              {extractResult.columns.map((col) => (
+                                <td
+                                  key={col.key}
+                                  className="px-3 py-2 align-top text-(--clay-text)"
+                                >
+                                  {row[col.key] ?? ''}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </div>
           ) : (
             <div className="flex items-center gap-4 rounded-(--clay-radius-lg) bg-(--clay-surface) p-4 shadow-[var(--clay-shadow-out)]">

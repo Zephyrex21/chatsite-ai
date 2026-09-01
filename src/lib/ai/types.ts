@@ -46,6 +46,30 @@ export interface EmbedTextsParams {
 }
 
 /**
+ * A Gemini structured-output schema, restricted to the flat "array of
+ * flat objects" shape every extraction preset uses (see
+ * lib/ai/extraction-presets.ts) — every column value is a plain string,
+ * which keeps every preset's result renderable as a table and
+ * exportable as CSV without a nested-value flattening step.
+ */
+export interface ExtractionSchema {
+  type: 'array';
+  items: {
+    type: 'object';
+    properties: Record<string, { type: 'string'; description: string }>;
+    required: string[];
+  };
+}
+
+export interface ExtractStructuredDataParams {
+  markdown: string;
+  siteLabel: string;
+  /** Preset-specific instructions on exactly what to pull out and how (see ExtractionPreset.instructions). */
+  instructions: string;
+  schema: ExtractionSchema;
+}
+
+/**
  * Anything that can turn (system instruction + history + question) into a
  * streamed answer. Gemini is the only implementation today; the interface
  * exists so ChatService never imports the Gemini SDK directly.
@@ -71,4 +95,16 @@ export interface AiClient {
    * empty result is handled.
    */
   embedTexts(params: EmbedTextsParams): Promise<number[][]>;
+  /**
+   * Pulls structured tabular data out of a page's markdown using Gemini's
+   * JSON-mode structured output (a schema-constrained response, not a
+   * "please return JSON" prompt instruction) — the mechanism behind
+   * Phase 13's "Extract as data" feature. Unlike suggestQuestions/
+   * embedTexts, this throws AiError on failure: extraction is a
+   * deliberate, single user-initiated action (someone clicked "Extract
+   * pricing"), so a failure should surface as an error state, not
+   * silently degrade to an empty table that looks like "this page has no
+   * pricing" when it actually means "the call failed".
+   */
+  extractStructuredData(params: ExtractStructuredDataParams): Promise<Record<string, string>[]>;
 }

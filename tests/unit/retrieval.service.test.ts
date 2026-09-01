@@ -21,6 +21,9 @@ class FakeAiClient implements AiClient {
     this.embedCalls.push(params);
     return typeof this.embeddings === 'function' ? this.embeddings() : this.embeddings;
   }
+  async extractStructuredData(): Promise<Record<string, string>[]> {
+    return [];
+  }
 }
 
 class FakeSiteChunkRepository implements SiteChunkRepository {

@@ -36,6 +36,12 @@ class FakeAiClient implements AiClient {
   async embedTexts(): Promise<number[][]> {
     return [];
   }
+
+  // Not exercised by ChatService (which never calls extraction) — present
+  // purely to satisfy the AiClient interface.
+  async extractStructuredData(): Promise<Record<string, string>[]> {
+    return [];
+  }
 }
 
 type FakeSession = ChatSessionWithHistory;
@@ -495,6 +501,9 @@ describe('ChatService', () => {
         return params.taskType === 'RETRIEVAL_QUERY'
           ? [this.questionEmbedding]
           : params.texts.map(() => this.chunkEmbedding);
+      }
+      async extractStructuredData(): Promise<Record<string, string>[]> {
+        return [];
       }
     }
 

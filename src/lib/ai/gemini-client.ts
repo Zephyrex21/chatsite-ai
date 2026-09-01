@@ -5,8 +5,9 @@ import {
   type StreamAnswerParams,
   type SuggestQuestionsParams,
   type EmbedTextsParams,
+  type ExtractStructuredDataParams,
 } from './types';
-import { buildSuggestedQuestionsPrompt } from './prompt';
+import { buildSuggestedQuestionsPrompt, buildExtractionPrompt } from './prompt';
 
 /**
  * Model choice, explained: the Gemini 3.x family has iterated fast (several
@@ -112,6 +113,64 @@ export class GeminiClient implements AiClient {
     }
   }
 
+  /**
+   * Uses Gemini's schema-constrained JSON mode (responseMimeType +
+   * responseSchema — a real structured-output contract enforced by the
+   * model provider, not a "please return JSON" prompt instruction that
+   * relies on the model following formatting directions) so the result
+   * is directly usable as table rows without the defensive fence-
+   * stripping parseSuggestedQuestions() needs below.
+   *
+   * Throws AiError on failure — see the interface doc comment on why
+   * this method doesn't fail soft like suggestQuestions/embedTexts.
+   * Retries once against the fallback model on a primary failure, same
+   * as streamAnswer, since this is a single non-streaming call where a
+   * full retry is cheap and safe (nothing has been shown to the user
+   * yet, unlike a stream already in progress).
+   */
+  async extractStructuredData(
+    params: ExtractStructuredDataParams,
+  ): Promise<Record<string, string>[]> {
+    if (this.apiKey.length === 0) {
+      throw new AiError('GEMINI_API_KEY is not configured.');
+    }
+
+    const prompt = buildExtractionPrompt(
+      { url: params.siteLabel, title: null, markdown: params.markdown },
+      params.instructions,
+    );
+    const config = {
+      responseMimeType: 'application/json' as const,
+      responseSchema: params.schema,
+    };
+
+    let text: string | undefined;
+    try {
+      const response = await this.ai.models.generateContent({
+        model: PRIMARY_MODEL,
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        config,
+      });
+      text = response.text;
+    } catch (primaryErr) {
+      try {
+        const response = await this.ai.models.generateContent({
+          model: FALLBACK_MODEL,
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          config,
+        });
+        text = response.text;
+      } catch (fallbackErr) {
+        throw new AiError(
+          `Both Gemini models (${PRIMARY_MODEL}, ${FALLBACK_MODEL}) failed to extract data.`,
+          fallbackErr ?? primaryErr,
+        );
+      }
+    }
+
+    return parseExtractedRows(text);
+  }
+
   async *streamAnswer(params: StreamAnswerParams): AsyncGenerator<string> {
     if (this.apiKey.length === 0) {
       // Fails fast with an explicit message instead of letting both the
@@ -157,6 +216,40 @@ export class GeminiClient implements AiClient {
       throw new AiError('The Gemini response was interrupted mid-stream.', streamErr);
     }
   }
+}
+
+const MAX_EXTRACTED_ROWS = 200; // guards against a runaway response, not a realistic real-world table
+
+/**
+ * Structured-output mode makes a malformed response far less likely than
+ * parseSuggestedQuestions() has to guard against, but "far less likely"
+ * isn't "impossible" — this still validates the parsed value is really
+ * an array of flat string-keyed-string-valued objects before trusting it,
+ * rather than assuming the schema constraint was honored perfectly.
+ */
+export function parseExtractedRows(text: string | undefined): Record<string, string>[] {
+  if (!text) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return [];
+  }
+
+  if (!Array.isArray(parsed)) return [];
+
+  const rows: Record<string, string>[] = [];
+  for (const item of parsed.slice(0, MAX_EXTRACTED_ROWS)) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
+
+    const row: Record<string, string> = {};
+    for (const [key, value] of Object.entries(item)) {
+      row[key] = typeof value === 'string' ? value : String(value);
+    }
+    rows.push(row);
+  }
+  return rows;
 }
 
 function buildContents(params: StreamAnswerParams): GeminiContent[] {

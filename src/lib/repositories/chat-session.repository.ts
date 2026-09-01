@@ -94,7 +94,17 @@ export class PrismaChatSessionRepository implements ChatSessionRepository {
           sessionId,
           role,
           content,
-          sources: sources && sources.length > 0 ? sources : undefined,
+          // Prisma's generated Json input types require an index
+          // signature that a specific named interface like
+          // MessageSource never structurally has, even though every
+          // field on it is plain JSON-compatible data — a known
+          // Prisma+TypeScript gap, not a real type mismatch. The
+          // double assertion (through `unknown`) is the standard,
+          // narrowly-scoped way past it.
+          sources:
+            sources && sources.length > 0
+              ? (sources as unknown as Prisma.InputJsonValue)
+              : undefined,
         },
       }),
       prisma.chatSession.update({ where: { id: sessionId }, data: { updatedAt: new Date() } }),

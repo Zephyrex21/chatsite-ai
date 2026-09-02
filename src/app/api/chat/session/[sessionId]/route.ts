@@ -34,6 +34,20 @@ export async function GET(
 
   try {
     const chatSession = await chatService.getSession(sessionId, userId);
+
+    // The moment after which a content change is "news" to this
+    // conversation — before the first message, that's the session's
+    // own creation time (nothing to compare against otherwise).
+    const lastActivityAt =
+      chatSession.messages.length > 0
+        ? chatSession.messages[chatSession.messages.length - 1]!.createdAt
+        : chatSession.createdAt;
+
+    const allLinkedSites = [chatSession.site, ...chatSession.additionalSources.map((s) => s.site)];
+    const changedSinceLastMessage = allLinkedSites
+      .filter((site) => site.contentChangedAt && site.contentChangedAt > lastActivityAt)
+      .map((site) => ({ url: site.url, title: site.title }));
+
     return NextResponse.json({
       sessionId: chatSession.id,
       site: { url: chatSession.site.url, title: chatSession.site.title },
@@ -47,6 +61,7 @@ export async function GET(
         url: s.site.url,
         title: s.site.title,
       })),
+      changedSinceLastMessage,
     });
   } catch (err) {
     if (err instanceof ChatError) {

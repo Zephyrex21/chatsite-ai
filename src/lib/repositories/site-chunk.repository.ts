@@ -27,6 +27,17 @@ export interface SiteChunkRepository {
    * across several pages' chunks without N separate round-trips.
    */
   findBySiteIds(siteIds: string[]): Promise<SiteChunkRecord[]>;
+  /**
+   * Clears every chunk for a site — used only when RecrawlService
+   * detects the site's content has genuinely changed. Chunks are
+   * embedded against the markdown at the time they were created;
+   * leaving stale chunks in place after the underlying page changes
+   * would mean retrieval keeps returning content that no longer
+   * matches what's actually on the page, forever (ensureIndexed only
+   * (re)indexes a site with *no* chunks, so this is what makes it
+   * re-index after a change instead of silently no-op'ing).
+   */
+  deleteBySiteId(siteId: string): Promise<void>;
 }
 
 export class PrismaSiteChunkRepository implements SiteChunkRepository {
@@ -43,5 +54,9 @@ export class PrismaSiteChunkRepository implements SiteChunkRepository {
   async findBySiteIds(siteIds: string[]): Promise<SiteChunkRecord[]> {
     if (siteIds.length === 0) return [];
     return prisma.siteChunk.findMany({ where: { siteId: { in: siteIds } } });
+  }
+
+  async deleteBySiteId(siteId: string): Promise<void> {
+    await prisma.siteChunk.deleteMany({ where: { siteId } });
   }
 }

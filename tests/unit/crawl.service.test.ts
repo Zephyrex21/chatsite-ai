@@ -63,6 +63,10 @@ class FakeScrapedSiteRepository implements ScrapedSiteRepository {
     return 0;
   }
   async setSuggestedQuestions(): Promise<void> {}
+  async findSitesNeedingRecheck() {
+    return [];
+  }
+  async markContentChanged(): Promise<void> {}
 }
 
 class FakeRetrievalService {

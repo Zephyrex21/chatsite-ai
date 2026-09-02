@@ -46,6 +46,10 @@ class FakeScrapedSiteRepository implements ScrapedSiteRepository {
     this.setSuggestedQuestionsCalls++;
     this.savedQuestions[id] = questions;
   }
+  async findSitesNeedingRecheck() {
+    return [];
+  }
+  async markContentChanged(): Promise<void> {}
 }
 
 function makeSite(overrides: Partial<ScrapeResult> = {}): ScrapeResult {

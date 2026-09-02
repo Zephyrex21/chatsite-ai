@@ -1,8 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Share2, Download, Check, Globe2, Plus, Search, Table2, Trash2 } from 'lucide-react';
+import {
+  Share2,
+  Download,
+  Check,
+  Globe2,
+  Plus,
+  Search,
+  Table2,
+  Trash2,
+  GitCompare,
+} from 'lucide-react';
 import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { ChatBubble } from '@/components/chat/ChatBubble';
 import { ChatComposer } from '@/components/chat/ChatComposer';
@@ -31,6 +41,7 @@ interface SessionData {
   messages: Message[];
   suggestedQuestions: string[];
   additionalSources: AdditionalSource[];
+  changedSinceLastMessage: AdditionalSource[];
 }
 
 interface CrawlProgressState {
@@ -120,6 +131,9 @@ export default function ChatPage() {
   const [extractResult, setExtractResult] = useState<ExtractionResultState | null>(null);
   const [extractError, setExtractError] = useState<string | null>(null);
   const [deleteStatus, setDeleteStatus] = useState<'idle' | 'confirm' | 'deleting'>('idle');
+  const [compareStatus, setCompareStatus] = useState<'idle' | 'entering' | 'loading'>('idle');
+  const [compareUrl, setCompareUrl] = useState('');
+  const [dismissedChangeBanner, setDismissedChangeBanner] = useState(false);
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -266,6 +280,43 @@ export default function ChatPage() {
       setAskError('Could not reach the server. Check your connection.');
     } finally {
       setIsAddingSources(false);
+    }
+  }
+
+  /**
+   * "Compare mode" — links a caller-chosen URL (any domain, unlike "Add
+   * related pages"' same-domain discovery) to this session, so
+   * subsequent questions retrieve across both pages. Reuses the exact
+   * same /sources endpoint as related-pages/crawl, just with an
+   * explicit `url` in the body instead of an empty request.
+   */
+  async function handleAddCompareUrl(event: FormEvent) {
+    event.preventDefault();
+    const url = compareUrl.trim();
+    if (!url) return;
+
+    setCompareStatus('loading');
+    setAskError(null);
+    try {
+      const response = await fetch(`/api/chat/session/${sessionId}/sources`, {
+        method: 'POST',
+        headers: withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ url }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setAskError(data.error ?? 'Could not add that page.');
+        setCompareStatus('entering');
+        return;
+      }
+      setSession((prev) =>
+        prev ? { ...prev, additionalSources: [...prev.additionalSources, ...data.added] } : prev,
+      );
+      setCompareUrl('');
+      setCompareStatus('idle');
+    } catch {
+      setAskError('Could not reach the server. Check your connection.');
+      setCompareStatus('entering');
     }
   }
 
@@ -493,14 +544,37 @@ export default function ChatPage() {
                 </div>
               ) : null}
 
+              {/* Change detection: a scheduled recheck (see
+                /api/cron/recheck-sites) found a linked page's content
+                has genuinely changed since this conversation's last
+                message — answers from before may no longer reflect
+                what's actually on the page now. */}
+              {!dismissedChangeBanner && session.changedSinceLastMessage.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-md) bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+                  <span>
+                    {session.changedSinceLastMessage.length === 1
+                      ? `"${session.changedSinceLastMessage[0]!.title ?? session.changedSinceLastMessage[0]!.url}" has`
+                      : `${session.changedSinceLastMessage.length} linked pages have`}{' '}
+                    changed since your last message here — earlier answers may be out of date.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDismissedChangeBanner(true)}
+                    className="ml-auto font-medium hover:underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              ) : null}
+
               {/* Whole-site chat: shows how many extra pages are grounding
                 this conversation, and a way to pull in more. */}
               <div className="flex items-center gap-2 px-1 text-xs text-(--clay-text-muted)">
                 <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {session.additionalSources.length > 0 ? (
                   <span>
-                    Also grounded in {session.additionalSources.length} more page
-                    {session.additionalSources.length === 1 ? '' : 's'} from this site
+                    Also grounded in {session.additionalSources.length} more linked page
+                    {session.additionalSources.length === 1 ? '' : 's'}
                   </span>
                 ) : (
                   <span>Grounded in this one page</span>
@@ -515,6 +589,55 @@ export default function ChatPage() {
                   {isAddingSources ? 'Looking…' : 'Add related pages'}
                 </button>
               </div>
+
+              {/* Compare mode: link an arbitrary, caller-chosen URL (any
+                domain — unlike "Add related pages" above, which only
+                discovers same-domain links) so questions can span both. */}
+              {compareStatus === 'idle' ? (
+                <div className="px-1">
+                  <button
+                    type="button"
+                    onClick={() => setCompareStatus('entering')}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-(--clay-primary) hover:underline"
+                  >
+                    <GitCompare className="h-3 w-3" aria-hidden="true" />
+                    Compare with another page
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleAddCompareUrl}
+                  className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs dark:bg-white/5"
+                >
+                  <input
+                    type="url"
+                    value={compareUrl}
+                    onChange={(event) => setCompareUrl(event.target.value)}
+                    placeholder="https://a-competitor.com/pricing"
+                    required
+                    disabled={compareStatus === 'loading'}
+                    className="min-w-0 flex-1 rounded-(--clay-radius-sm) bg-(--clay-surface) px-2 py-1 text-(--clay-text) shadow-[var(--clay-shadow-in)] focus:outline-none disabled:opacity-60"
+                  />
+                  <button
+                    type="submit"
+                    disabled={compareStatus === 'loading'}
+                    className="font-semibold text-(--clay-primary) hover:underline disabled:opacity-60"
+                  >
+                    {compareStatus === 'loading' ? 'Adding…' : 'Add'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompareStatus('idle');
+                      setCompareUrl('');
+                    }}
+                    disabled={compareStatus === 'loading'}
+                    className="text-(--clay-text-muted) hover:underline disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              )}
 
               {/* Full-site crawl: a slower, deeper alternative to "Add
                 related pages" above — an async Firecrawl job covering up

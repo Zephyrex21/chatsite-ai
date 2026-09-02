@@ -86,6 +86,13 @@ model ScrapedSite {
   suggestedQuestions String[]      @default([])
   scrapedAt          DateTime      @default(now())
   expiresAt          DateTime?
+  // Set only when a scheduled recheck (see RecrawlService /
+  // /api/cron/recheck-sites) detects the page's content has genuinely
+  // changed since it was last scraped — null means either it's never
+  // been rechecked, or every recheck so far found no change. Compared
+  // against a session's most recent message timestamp to surface "this
+  // page changed since your last chat" (see the session GET route).
+  contentChangedAt   DateTime?
 
   sessions       ChatSession[]
   chunks         SiteChunk[]

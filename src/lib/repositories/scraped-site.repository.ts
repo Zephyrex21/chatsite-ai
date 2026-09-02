@@ -26,6 +26,18 @@ export interface ScrapedSiteRepository {
    * natural moment to bundle them into the initial upsert() write.
    */
   setSuggestedQuestions(id: string, questions: string[]): Promise<void>;
+  /**
+   * Sites worth spending a scheduled recheck's Firecrawl credit on:
+   * ones actually linked to at least one session (as the primary site
+   * or an additional/compare/crawled source), oldest-checked first. A
+   * cached row nobody's session references anymore is just inert cache
+   * (the OTHER cron, purge-expired-sites, handles its eventual
+   * cleanup) — recrawling it to detect changes nobody will ever see
+   * would just be spending credits for no one.
+   */
+  findSitesNeedingRecheck(limit: number): Promise<ScrapedSite[]>;
+  /** Records that RecrawlService found this site's content had genuinely changed. */
+  markContentChanged(id: string, changedAt: Date): Promise<void>;
 }
 
 export class PrismaScrapedSiteRepository implements ScrapedSiteRepository {
@@ -48,6 +60,18 @@ export class PrismaScrapedSiteRepository implements ScrapedSiteRepository {
 
   async setSuggestedQuestions(id: string, questions: string[]): Promise<void> {
     await prisma.scrapedSite.update({ where: { id }, data: { suggestedQuestions: questions } });
+  }
+
+  async findSitesNeedingRecheck(limit: number): Promise<ScrapedSite[]> {
+    return prisma.scrapedSite.findMany({
+      where: { OR: [{ sessions: { some: {} } }, { sessionSources: { some: {} } }] },
+      orderBy: { scrapedAt: 'asc' },
+      take: limit,
+    });
+  }
+
+  async markContentChanged(id: string, changedAt: Date): Promise<void> {
+    await prisma.scrapedSite.update({ where: { id }, data: { contentChangedAt: changedAt } });
   }
 
   /**

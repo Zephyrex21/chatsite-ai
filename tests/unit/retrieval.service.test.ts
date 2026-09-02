@@ -46,6 +46,10 @@ class FakeSiteChunkRepository implements SiteChunkRepository {
   async findBySiteIds(siteIds: string[]): Promise<SiteChunkRecord[]> {
     return siteIds.flatMap((id) => this.chunksBySite.get(id) ?? []);
   }
+
+  async deleteBySiteId(siteId: string): Promise<void> {
+    this.chunksBySite.delete(siteId);
+  }
 }
 
 describe('RetrievalService.ensureIndexed', () => {
@@ -197,5 +201,61 @@ describe('RetrievalService.retrieveRelevantChunks', () => {
 
     const result = await service.retrieveRelevantChunks(['site-1'], 'a question?');
     expect(result).toEqual([]);
+  });
+
+  it('promotes a strong keyword match over the top cosine-only result — the hybrid rescue case', async () => {
+    const repo = new FakeSiteChunkRepository();
+    // Deliberately listed with the two "interesting" chunks last, so a
+    // BM25 tie among the filler chunks can't accidentally favor 'a' by
+    // array-order luck — see the comment on the assertion below for why
+    // this specific setup (cosine narrowly favors 'a', but only 'b'
+    // shares any vocabulary with the question) is the case hybrid
+    // retrieval exists to fix.
+    repo.chunksBySite.set('site-1', [
+      {
+        id: 'c',
+        siteId: 'site-1',
+        index: 0,
+        content: 'Our shipping information is listed on a separate page for customers.',
+        embedding: [0.3, 0.95394, 0],
+      },
+      {
+        id: 'd',
+        siteId: 'site-1',
+        index: 1,
+        content: 'Meet the team behind this website and read about our founding story.',
+        embedding: [0.25, 0.96825, 0],
+      },
+      {
+        id: 'e',
+        siteId: 'site-1',
+        index: 2,
+        content: 'Frequently asked questions about account settings and login help.',
+        embedding: [0.2, 0.9798, 0],
+      },
+      {
+        id: 'b',
+        siteId: 'site-1',
+        index: 3,
+        content: 'Our refund policy refund policy refund covers returns within 30 days.',
+        embedding: [0.85, 0.52678, 0],
+      },
+      {
+        id: 'a',
+        siteId: 'site-1',
+        index: 4,
+        content: 'This section covers company history and general background.',
+        embedding: [0.9, 0.43589, 0],
+      },
+    ]);
+    const ai = new FakeAiClient([[1, 0, 0]]);
+    const service = new RetrievalService(ai, repo);
+
+    const result = await service.retrieveRelevantChunks(['site-1'], 'refund policy', 1);
+
+    // Cosine similarity alone would rank 'a' (0.9) above 'b' (0.85) —
+    // hybrid retrieval promotes 'b' instead, because it's the only
+    // chunk that actually mentions "refund" or "policy" at all.
+    expect(result[0]?.content).toContain('refund policy');
   });
 });

@@ -81,6 +81,12 @@ class FakeScrapedSiteRepository implements ScrapedSiteRepository {
     }
   }
 
+  async findSitesNeedingRecheck() {
+    return [];
+  }
+
+  async markContentChanged(): Promise<void> {}
+
   /** Test helper: seed the cache directly, bypassing upsert(). */
   seed(url: string, site: FakeScrapedSite) {
     this.store.set(url, site);

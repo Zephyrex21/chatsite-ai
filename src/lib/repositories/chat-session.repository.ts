@@ -45,6 +45,17 @@ export interface ChatSessionRepository {
    * than a duplicate row or a thrown error.
    */
   addSource(sessionId: string, siteId: string): Promise<void>;
+  /**
+   * Deletes a session outright. Everything that points at it — its
+   * messages, any additional/crawled sources (ChatSessionSource), and
+   * any crawl jobs — cascades via the database's own ON DELETE CASCADE
+   * constraints (see each model's relation in schema.prisma), so this is
+   * a single delete, not a manual multi-table cleanup. The session's
+   * primary ScrapedSite is deliberately left untouched: it's a shared
+   * cache keyed by URL, and another session (or another user entirely)
+   * may still be chatting against that same scraped page.
+   */
+  delete(sessionId: string): Promise<void>;
 }
 
 const CHAT_SESSION_INCLUDE = {
@@ -143,6 +154,10 @@ export class PrismaChatSessionRepository implements ChatSessionRepository {
       create: { sessionId, siteId },
       update: {},
     });
+  }
+
+  async delete(sessionId: string): Promise<void> {
+    await prisma.chatSession.delete({ where: { id: sessionId } });
   }
 }
 

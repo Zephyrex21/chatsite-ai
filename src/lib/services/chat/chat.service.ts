@@ -84,6 +84,21 @@ export class ChatService {
   }
 
   /**
+   * Deletes a session outright — ownership-checked the same way every
+   * other session-mutating method is. Everything that points at the
+   * session (messages, additional/crawled sources, crawl jobs) is
+   * cleaned up by the database's own cascade constraints once the
+   * session row itself is gone — see ChatSessionRepository.delete's doc
+   * comment for why that's a single delete, not a manual multi-step
+   * cleanup, and why the session's primary ScrapedSite is deliberately
+   * left alone.
+   */
+  async deleteSession(sessionId: string, requestingUserId?: string | null): Promise<void> {
+    await this.getSession(sessionId, requestingUserId);
+    await this.sessionRepository.delete(sessionId);
+  }
+
+  /**
    * A session created while signed in belongs to that user. Anyone else —
    * including a *different* signed-in user who merely learned the session
    * id — gets the same SESSION_NOT_FOUND a genuinely missing session would

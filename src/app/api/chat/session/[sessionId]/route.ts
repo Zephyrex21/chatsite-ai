@@ -56,3 +56,42 @@ export async function GET(
     return NextResponse.json({ error: 'An unexpected error occurred.' }, { status: 500 });
   }
 }
+
+/**
+ * Deletes a chat session entirely. Its messages, additional/crawled
+ * sources, and any crawl jobs all cascade via the database's own ON
+ * DELETE CASCADE constraints (see ChatService.deleteSession's doc
+ * comment) — this route is just the ownership check plus a single
+ * delete call, nothing more. The scraped page itself is left alone,
+ * since it's a shared cache another session may still depend on.
+ */
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ sessionId: string }> },
+) {
+  const { sessionId } = await params;
+
+  const session = await auth();
+  const userId = session?.user?.id ?? null;
+  const identifier = resolveRateLimitIdentifier({
+    userId,
+    ip: request.headers.get('x-forwarded-for'),
+  });
+  const { success } = await apiRateLimit.limit(identifier);
+  if (!success) {
+    logger.warn('rate_limit.hit', { route: 'DELETE /api/chat/session/[sessionId]', identifier });
+    return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });
+  }
+
+  try {
+    await chatService.deleteSession(sessionId, userId);
+    logger.info('chat_session.deleted', { sessionId });
+    return new NextResponse(null, { status: 204 });
+  } catch (err) {
+    if (err instanceof ChatError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 404 });
+    }
+    logger.error('chat_session.delete_unexpected_error', err, { sessionId });
+    return NextResponse.json({ error: 'An unexpected error occurred.' }, { status: 500 });
+  }
+}

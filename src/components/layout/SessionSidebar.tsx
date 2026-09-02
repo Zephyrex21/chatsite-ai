@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useSession, signIn } from 'next-auth/react';
-import { MessageSquare, Plus } from 'lucide-react';
+import { MessageSquare, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { cx } from '@/lib/cx';
@@ -19,8 +19,11 @@ interface SessionSummary {
 export function SessionSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { status } = useSession();
   const pathname = usePathname();
+  const router = useRouter();
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (status !== 'authenticated') return;
@@ -41,6 +44,30 @@ export function SessionSidebar({ onNavigate }: { onNavigate?: () => void }) {
     // Re-fetch whenever the active chat changes, so a brand-new session
     // shows up in the list without needing a manual refresh.
   }, [status, pathname]);
+
+  /**
+   * Deletes a session and, since the delete is unconditional once
+   * confirmed, updates local state optimistically rather than
+   * re-fetching the whole list — one less round trip for something the
+   * user just explicitly confirmed. A 404 (already gone — e.g. deleted
+   * from another tab) is treated the same as success, since the end
+   * state the user wants is identical either way.
+   */
+  async function handleDelete(id: string) {
+    setDeletingId(id);
+    try {
+      const response = await fetch(`/api/chat/session/${id}`, { method: 'DELETE' });
+      if (response.ok || response.status === 404) {
+        setSessions((prev) => (prev ? prev.filter((s) => s.id !== id) : prev));
+        if (pathname === `/chat/${id}`) {
+          router.push('/');
+        }
+      }
+    } finally {
+      setDeletingId(null);
+      setPendingDeleteId(null);
+    }
+  }
 
   return (
     <aside className="flex h-full w-full flex-col gap-4 overflow-y-auto p-4">
@@ -86,13 +113,39 @@ export function SessionSidebar({ onNavigate }: { onNavigate?: () => void }) {
           <ul className="space-y-1">
             {sessions.map((session) => {
               const isActive = pathname === `/chat/${session.id}`;
+
+              if (pendingDeleteId === session.id) {
+                return (
+                  <li key={session.id}>
+                    <div className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-sm) bg-(--clay-surface) px-3 py-2 text-xs shadow-[var(--clay-shadow-in)]">
+                      <span className="text-(--clay-text-muted)">Delete this chat?</span>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(session.id)}
+                        disabled={deletingId === session.id}
+                        className="font-semibold text-(--clay-danger) hover:underline disabled:opacity-60"
+                      >
+                        {deletingId === session.id ? 'Deleting…' : 'Delete'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteId(null)}
+                        className="text-(--clay-text-muted) hover:underline"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </li>
+                );
+              }
+
               return (
-                <li key={session.id}>
+                <li key={session.id} className="relative">
                   <Link
                     href={`/chat/${session.id}`}
                     onClick={onNavigate}
                     className={cx(
-                      'flex items-center gap-2 rounded-(--clay-radius-sm) px-3 py-2 text-sm transition-shadow',
+                      'flex items-center gap-2 rounded-(--clay-radius-sm) py-2 pr-9 pl-3 text-sm transition-shadow',
                       isActive
                         ? 'bg-(--clay-surface) shadow-[var(--clay-shadow-in)]'
                         : 'hover:bg-(--clay-surface)/60',
@@ -104,6 +157,14 @@ export function SessionSidebar({ onNavigate }: { onNavigate?: () => void }) {
                     />
                     <span className="truncate">{session.site.title ?? session.site.url}</span>
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => setPendingDeleteId(session.id)}
+                    aria-label="Delete this chat"
+                    className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1.5 text-(--clay-text-muted) opacity-50 transition-opacity hover:bg-black/5 hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
                 </li>
               );
             })}

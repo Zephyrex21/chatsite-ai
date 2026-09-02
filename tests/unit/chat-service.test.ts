@@ -149,6 +149,14 @@ class FakeChatSessionRepository implements ChatSessionRepository {
     }
     return null;
   }
+
+  async delete(sessionId: string): Promise<void> {
+    this.sessions.delete(sessionId);
+  }
+
+  has(sessionId: string): boolean {
+    return this.sessions.has(sessionId);
+  }
 }
 
 async function collect(gen: AsyncGenerator<string>): Promise<string> {
@@ -627,6 +635,55 @@ describe('ChatService', () => {
       const session = await service.createSession('site-1', 'user-a');
 
       await expect(service.addSource(session.id, 'site-2', 'user-b')).rejects.toMatchObject({
+        code: 'SESSION_NOT_FOUND',
+      });
+    });
+  });
+
+  describe('deleteSession', () => {
+    it('deletes an existing session', async () => {
+      const ai = new FakeAiClient(['ok']);
+      const repo = new FakeChatSessionRepository();
+      const service = new ChatService(ai, repo);
+      const session = await service.createSession('site-1');
+
+      await service.deleteSession(session.id);
+
+      expect(repo.has(session.id)).toBe(false);
+      await expect(service.getSession(session.id)).rejects.toMatchObject({
+        code: 'SESSION_NOT_FOUND',
+      });
+    });
+
+    it('lets a guest (no owner) delete a session with no owner', async () => {
+      const ai = new FakeAiClient(['ok']);
+      const repo = new FakeChatSessionRepository();
+      const service = new ChatService(ai, repo);
+      const session = await service.createSession('site-1'); // no userId — a guest session
+
+      await service.deleteSession(session.id, null);
+
+      expect(repo.has(session.id)).toBe(false);
+    });
+
+    it('throws SESSION_NOT_FOUND for a non-owner, and does not delete the session', async () => {
+      const ai = new FakeAiClient(['ok']);
+      const repo = new FakeChatSessionRepository();
+      const service = new ChatService(ai, repo);
+      const session = await service.createSession('site-1', 'user-a');
+
+      await expect(service.deleteSession(session.id, 'user-b')).rejects.toMatchObject({
+        code: 'SESSION_NOT_FOUND',
+      });
+      expect(repo.has(session.id)).toBe(true);
+    });
+
+    it('throws SESSION_NOT_FOUND for an id that never existed', async () => {
+      const ai = new FakeAiClient(['ok']);
+      const repo = new FakeChatSessionRepository();
+      const service = new ChatService(ai, repo);
+
+      await expect(service.deleteSession('does-not-exist')).rejects.toMatchObject({
         code: 'SESSION_NOT_FOUND',
       });
     });

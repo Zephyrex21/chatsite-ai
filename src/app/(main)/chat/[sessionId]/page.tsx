@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Share2, Download, Check, Globe2, Plus, Search, Table2 } from 'lucide-react';
+import { Share2, Download, Check, Globe2, Plus, Search, Table2, Trash2 } from 'lucide-react';
 import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { ChatBubble } from '@/components/chat/ChatBubble';
 import { ChatComposer } from '@/components/chat/ChatComposer';
@@ -119,6 +119,7 @@ export default function ChatPage() {
   >('idle');
   const [extractResult, setExtractResult] = useState<ExtractionResultState | null>(null);
   const [extractError, setExtractError] = useState<string | null>(null);
+  const [deleteStatus, setDeleteStatus] = useState<'idle' | 'confirm' | 'deleting'>('idle');
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -392,6 +393,23 @@ export default function ChatPage() {
     URL.revokeObjectURL(url);
   }
 
+  async function handleDeleteSession() {
+    setDeleteStatus('deleting');
+    try {
+      const response = await fetch(`/api/chat/session/${sessionId}`, { method: 'DELETE' });
+      if (!response.ok && response.status !== 404) {
+        const data = await response.json().catch(() => ({}));
+        setAskError(data.error ?? 'Could not delete this chat.');
+        setDeleteStatus('idle');
+        return;
+      }
+      router.push('/');
+    } catch {
+      setAskError('Could not reach the server. Check your connection.');
+      setDeleteStatus('idle');
+    }
+  }
+
   function handleExport() {
     if (!session) return;
     const lines = [
@@ -444,7 +462,36 @@ export default function ChatPage() {
                 >
                   <Download className="h-5 w-5" aria-hidden="true" />
                 </Button>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  aria-label="Delete this chat"
+                  onClick={() => setDeleteStatus('confirm')}
+                >
+                  <Trash2 className="h-5 w-5" aria-hidden="true" />
+                </Button>
               </div>
+
+              {deleteStatus !== 'idle' ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs text-(--clay-text-muted) dark:bg-white/5">
+                  <span>Delete this chat? This can&apos;t be undone.</span>
+                  <button
+                    type="button"
+                    onClick={handleDeleteSession}
+                    disabled={deleteStatus === 'deleting'}
+                    className="font-semibold text-(--clay-danger) hover:underline disabled:opacity-60"
+                  >
+                    {deleteStatus === 'deleting' ? 'Deleting…' : 'Delete'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteStatus('idle')}
+                    className="hover:underline"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : null}
 
               {/* Whole-site chat: shows how many extra pages are grounding
                 this conversation, and a way to pull in more. */}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import {
   Share2,
   Download,
@@ -12,6 +13,7 @@ import {
   Table2,
   Trash2,
   GitCompare,
+  Code2,
 } from 'lucide-react';
 import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { ChatBubble } from '@/components/chat/ChatBubble';
@@ -42,6 +44,13 @@ interface SessionData {
   suggestedQuestions: string[];
   additionalSources: AdditionalSource[];
   changedSinceLastMessage: AdditionalSource[];
+}
+
+interface WidgetState {
+  publicKey: string;
+  allowedOrigin: string;
+  isActive: boolean;
+  embedSnippet: string;
 }
 
 interface CrawlProgressState {
@@ -110,6 +119,7 @@ export default function ChatPage() {
   const sessionId = params.sessionId;
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { status: authStatus } = useSession();
   const autoAskedRef = useRef(false);
 
   const [session, setSession] = useState<SessionData | null>(null);
@@ -134,6 +144,11 @@ export default function ChatPage() {
   const [compareStatus, setCompareStatus] = useState<'idle' | 'entering' | 'loading'>('idle');
   const [compareUrl, setCompareUrl] = useState('');
   const [dismissedChangeBanner, setDismissedChangeBanner] = useState(false);
+  const [widgetPanelOpen, setWidgetPanelOpen] = useState(false);
+  const [widgetStatus, setWidgetStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [widget, setWidget] = useState<WidgetState | null>(null);
+  const [widgetError, setWidgetError] = useState<string | null>(null);
+  const [snippetCopied, setSnippetCopied] = useState(false);
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -461,6 +476,73 @@ export default function ChatPage() {
     }
   }
 
+  /**
+   * Opens the embed panel, loading (or lazily creating) this session's
+   * widget. Loading and creating share one handler since from the
+   * user's point of view "open the embed panel" and "set up embedding"
+   * are the same action the first time — the backend's create is
+   * idempotent, so calling it even when a widget might already exist is
+   * always safe.
+   */
+  async function handleOpenWidgetPanel() {
+    setWidgetPanelOpen(true);
+    if (widget) return; // already loaded this session
+    setWidgetStatus('loading');
+    setWidgetError(null);
+    try {
+      const getResponse = await fetch(`/api/chat/session/${sessionId}/widget`);
+      const getData = await getResponse.json();
+      if (getResponse.ok && getData.widget) {
+        setWidget(getData.widget);
+        setWidgetStatus('ready');
+        return;
+      }
+
+      const createResponse = await fetch(`/api/chat/session/${sessionId}/widget`, {
+        method: 'POST',
+      });
+      const createData = await createResponse.json();
+      if (!createResponse.ok) {
+        setWidgetError(createData.error ?? 'Could not create an embed for this chat.');
+        setWidgetStatus('error');
+        return;
+      }
+      setWidget(createData.widget);
+      setWidgetStatus('ready');
+    } catch {
+      setWidgetError('Could not reach the server. Check your connection.');
+      setWidgetStatus('error');
+    }
+  }
+
+  async function handleToggleWidgetActive() {
+    if (!widget) return;
+    const nextActive = !widget.isActive;
+    try {
+      const response = await fetch(`/api/chat/session/${sessionId}/widget`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setWidgetError(data.error ?? 'Could not update the embed.');
+        return;
+      }
+      setWidget(data.widget);
+    } catch {
+      setWidgetError('Could not reach the server. Check your connection.');
+    }
+  }
+
+  function handleCopySnippet() {
+    if (!widget) return;
+    navigator.clipboard.writeText(widget.embedSnippet).then(() => {
+      setSnippetCopied(true);
+      setTimeout(() => setSnippetCopied(false), 2000);
+    });
+  }
+
   function handleExport() {
     if (!session) return;
     const lines = [
@@ -521,7 +603,73 @@ export default function ChatPage() {
                 >
                   <Trash2 className="h-5 w-5" aria-hidden="true" />
                 </Button>
+                {authStatus === 'authenticated' ? (
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    aria-label="Embed this chat on your site"
+                    onClick={handleOpenWidgetPanel}
+                  >
+                    <Code2 className="h-5 w-5" aria-hidden="true" />
+                  </Button>
+                ) : null}
               </div>
+
+              {widgetPanelOpen ? (
+                <div className="flex flex-col gap-2 rounded-(--clay-radius-md) bg-black/5 px-3 py-3 text-xs dark:bg-white/5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-(--clay-text)">Embed this chat</span>
+                    <button
+                      type="button"
+                      onClick={() => setWidgetPanelOpen(false)}
+                      className="text-(--clay-text-muted) hover:underline"
+                    >
+                      Close
+                    </button>
+                  </div>
+
+                  {widgetStatus === 'loading' ? (
+                    <p className="text-(--clay-text-muted)">Setting up your embed…</p>
+                  ) : widgetStatus === 'error' ? (
+                    <p className="text-(--clay-danger)">{widgetError}</p>
+                  ) : widget ? (
+                    <>
+                      <p className="text-(--clay-text-muted)">
+                        Paste this into your site&apos;s HTML — it only works when embedded on{' '}
+                        <span className="font-medium text-(--clay-text)">
+                          {widget.allowedOrigin}
+                        </span>
+                        , the page this chat is grounded in.
+                      </p>
+                      <pre className="overflow-x-auto rounded-(--clay-radius-sm) bg-black/80 p-2 text-[11px] text-white">
+                        <code>{widget.embedSnippet}</code>
+                      </pre>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleCopySnippet}
+                          className="font-medium text-(--clay-primary) hover:underline"
+                        >
+                          {snippetCopied ? 'Copied!' : 'Copy snippet'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleToggleWidgetActive}
+                          className="font-medium hover:underline"
+                        >
+                          {widget.isActive ? 'Disable embed' : 'Enable embed'}
+                        </button>
+                      </div>
+                      {!widget.isActive ? (
+                        <p className="text-(--clay-text-muted)">
+                          Disabled — the embed won&apos;t answer questions on your site until you
+                          re-enable it.
+                        </p>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
 
               {deleteStatus !== 'idle' ? (
                 <div className="flex flex-wrap items-center gap-3 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs text-(--clay-text-muted) dark:bg-white/5">

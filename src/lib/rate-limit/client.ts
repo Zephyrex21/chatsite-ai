@@ -39,3 +39,20 @@ export const crawlPollRateLimit = new Ratelimit({
   analytics: true,
   prefix: 'chatsite:ratelimit:crawl-poll',
 });
+
+/**
+ * The public widget ask endpoint (/api/widget/[publicKey]/ask) is the
+ * only route in this app reachable by a fully anonymous visitor with no
+ * account of their own — every other route is either signed-in-gated or
+ * at least identifiable by session ownership. Keyed by publicKey+IP
+ * (not just IP) so one visitor hammering one embed doesn't affect the
+ * rate limit budget of a different visitor on a different site owner's
+ * widget, and set noticeably tighter than expensiveRateLimit since
+ * there's no login wall discouraging casual abuse here at all.
+ */
+export const widgetRateLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(6, '1 m'),
+  analytics: true,
+  prefix: 'chatsite:ratelimit:widget',
+});

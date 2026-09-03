@@ -22,6 +22,7 @@ model User {
   accounts     Account[]
   sessions     Session[]
   chatSessions ChatSession[]
+  widgets      Widget[]
 
   @@map("users")
 }
@@ -147,9 +148,52 @@ model ChatSession {
   messages          Message[]
   additionalSources ChatSessionSource[]
   crawlJobs         CrawlJob[]
+  widgets           Widget[]
 
   @@index([userId])
   @@map("chat_sessions")
+}
+
+/**
+ * An embeddable "chat with this page" widget for a site owner's OWN
+ * external website — Tier 3's biggest reframe, from "a tool" to "a thing
+ * other sites embed." Deliberately narrow scope: a widget only ever
+ * answers questions against the pages already indexed for `session` —
+ * the public, unauthenticated widget endpoint (see /api/widget/[publicKey])
+ * never scrapes a new URL on a stranger's request. That's what makes an
+ * anonymous, unauthenticated endpoint safe to expose at all here.
+ *
+ * `userId` is required (not optional, unlike ChatSession) — creating a
+ * widget requires a signed-in account, since a guest session has no
+ * durable identity to revoke a public, potentially-abused widget later.
+ *
+ * Widget conversations themselves are NOT persisted anywhere (see the
+ * widget ask route) — only this configuration row exists in the
+ * database. A stranger's questions on someone's embedded widget
+ * shouldn't show up in the owner's own chat history.
+ */
+model Widget {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  // Safe to expose client-side (it's embedded in the public <script>
+  // snippet) — this identifies WHICH widget config to use, it's not a
+  // secret. Abuse protection comes from rate limiting + allowedOrigin
+  // below, not from this being hard to guess.
+  publicKey String      @unique @default(cuid())
+  // The domain the widget is allowed to be embedded on, checked against
+  // the request's Origin header by the widget ask route. Sites can't be
+  // deep-linked or cloned onto some other domain and still make working
+  // requests — an attacker copying the snippet still needs the browser
+  // to present a matching Origin, which they don't control.
+  allowedOrigin String
+  isActive  Boolean     @default(true)
+  createdAt DateTime    @default(now())
+
+  @@index([userId])
+  @@map("widgets")
 }
 
 /**

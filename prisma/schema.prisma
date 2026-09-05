@@ -23,6 +23,7 @@ model User {
   sessions     Session[]
   chatSessions ChatSession[]
   widgets      Widget[]
+  apiKeys      ApiKey[]
 
   @@map("users")
 }
@@ -194,6 +195,38 @@ model Widget {
 
   @@index([userId])
   @@map("widgets")
+}
+
+/**
+ * A developer API key for Tier 3's public `/api/v1/*` surface — lets a
+ * developer script or another app drive ChatSite's scrape/chat pipeline
+ * directly instead of through the web UI. Unlike Widget, this isn't
+ * scoped to one session: a key can create and use any number of
+ * sessions, all owned by `userId` exactly as if created through the web
+ * app (same ChatService, same ownership rules — a session created via
+ * the API shows up in the owner's own sidebar too).
+ *
+ * The plaintext key is shown to its owner exactly once, at creation —
+ * only `keyHash` (a SHA-256 digest, not a password hash: this is a
+ * high-entropy generated token, not a low-entropy user-chosen secret, so
+ * the slow/salted hashing a password would need is unnecessary here) is
+ * ever stored, the same model GitHub/Stripe personal access tokens use.
+ * `keyPreview` (the key's last few characters) is what lets a key list
+ * distinguish entries without the full value ever being recoverable.
+ */
+model ApiKey {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label      String
+  keyHash    String    @unique
+  keyPreview String
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+  @@map("api_keys")
 }
 
 /**

@@ -56,3 +56,21 @@ export const widgetRateLimit = new Ratelimit({
   analytics: true,
   prefix: 'chatsite:ratelimit:widget',
 });
+
+/**
+ * The public developer API (/api/v1/*) is keyed by API key id, not IP —
+ * unlike the widget endpoint, a caller here is an identified,
+ * accountable developer (revoking their key stops them completely), not
+ * an anonymous visitor, so a per-IP limit would be both the wrong
+ * identity to key on (a server-side integration might call from a
+ * shared/rotating IP) and unnecessarily strict for a legitimate
+ * integration making steady traffic. Still capped well below
+ * expensiveRateLimit's 10/min-per-IP-or-user web ceiling, since each
+ * call here is the same real Firecrawl/Gemini cost.
+ */
+export const apiKeyRateLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(20, '1 m'),
+  analytics: true,
+  prefix: 'chatsite:ratelimit:api-key',
+});

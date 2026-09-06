@@ -2,19 +2,21 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { ScrapingService } from '@/lib/services/scraping/scraping.service';
 import { FirecrawlProvider } from '@/lib/services/scraping/firecrawl-provider';
+import { resolveRequestScraperProvider } from '@/lib/services/scraping/resolve-request-scraper';
 import { ScraperError, type ScraperErrorCode } from '@/lib/services/scraping/types';
 import { PrismaScrapedSiteRepository } from '@/lib/repositories/scraped-site.repository';
+import { UsageEventRepository } from '@/lib/repositories/usage-event.repository';
 import { expensiveRateLimit } from '@/lib/rate-limit/client';
 import { resolveRateLimitIdentifier } from '@/lib/rate-limit/identifier';
 import { logger } from '@/lib/logger';
 
-// Constructed once per server instance, not per-request — the provider and
-// repository are cheap to hold onto and this avoids re-reading env vars on
-// every call.
-const scrapingService = new ScrapingService(
-  new FirecrawlProvider(process.env.FIRECRAWL_API_KEY ?? ''),
-  new PrismaScrapedSiteRepository(),
-);
+// Constructed once per server instance, not per-request — the repository
+// is cheap to hold onto and this avoids re-reading env vars on every
+// call. The provider below is only the DEFAULT one; resolveRequestScraperProvider
+// swaps in a per-request one when the caller brought their own Firecrawl key.
+const scrapedSiteRepository = new PrismaScrapedSiteRepository();
+const defaultFirecrawlProvider = new FirecrawlProvider(process.env.FIRECRAWL_API_KEY ?? '');
+const usageEventRepository = new UsageEventRepository();
 
 export async function POST(request: Request) {
   const session = await auth();
@@ -43,8 +45,14 @@ export async function POST(request: Request) {
   logger.info('scrape.requested', { url, identifier });
 
   try {
+    const scraperProvider = resolveRequestScraperProvider(request, defaultFirecrawlProvider);
+    const scrapingService = new ScrapingService(scraperProvider, scrapedSiteRepository);
+
     const result = await scrapingService.scrapeUrl(url);
     logger.info('scrape.completed', { url, fromCache: result.fromCache });
+    void usageEventRepository
+      .logFirecrawlScrape(result.fromCache)
+      .catch((err) => logger.warn('usage.log_failed', { error: String(err) }));
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof ScraperError) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { ScrapingService } from '@/lib/services/scraping/scraping.service';
 import { FirecrawlProvider } from '@/lib/services/scraping/firecrawl-provider';
+import { resolveRequestScraperProvider } from '@/lib/services/scraping/resolve-request-scraper';
 import { ScraperError } from '@/lib/services/scraping/types';
 import { PrismaScrapedSiteRepository } from '@/lib/repositories/scraped-site.repository';
 import { PrismaSiteChunkRepository } from '@/lib/repositories/site-chunk.repository';
@@ -12,16 +13,15 @@ import { GeminiClient } from '@/lib/ai/gemini-client';
 import { getGeminiApiKey } from '@/lib/ai/gemini-api-key';
 import { resolveRequestAiClient } from '@/lib/ai/resolve-request-ai-client';
 import { PrismaChatSessionRepository } from '@/lib/repositories/chat-session.repository';
+import { UsageEventRepository } from '@/lib/repositories/usage-event.repository';
 import { expensiveRateLimit } from '@/lib/rate-limit/client';
 import { resolveRateLimitIdentifier } from '@/lib/rate-limit/identifier';
 import { logger } from '@/lib/logger';
 
 const scrapedSiteRepository = new PrismaScrapedSiteRepository();
 const chunkRepository = new PrismaSiteChunkRepository();
-const scrapingService = new ScrapingService(
-  new FirecrawlProvider(process.env.FIRECRAWL_API_KEY ?? ''),
-  scrapedSiteRepository,
-);
+const defaultFirecrawlProvider = new FirecrawlProvider(process.env.FIRECRAWL_API_KEY ?? '');
+const usageEventRepository = new UsageEventRepository();
 
 const chatService = new ChatService(
   new GeminiClient(getGeminiApiKey()),
@@ -66,16 +66,24 @@ export async function POST(request: Request) {
   }
 
   try {
+    const scraperProvider = resolveRequestScraperProvider(request, defaultFirecrawlProvider);
+    const scrapingService = new ScrapingService(scraperProvider, scrapedSiteRepository);
+
     const site = await scrapingService.scrapeUrl(url);
+    void usageEventRepository
+      .logFirecrawlScrape(site.fromCache)
+      .catch((err) => logger.warn('usage.log_failed', { error: String(err) }));
     const chatSession = await chatService.createSession(site.id, userId);
 
-    // Bring-your-own-key applies here too, not just to /api/chat — both
-    // calls below are real Gemini calls and should honor the same
-    // preference. Neither SuggestionService.getOrGenerate() nor
-    // RetrievalService.ensureIndexed() ever throws (both are fail-soft by
-    // design), so no extra try/catch is needed at this call site — a
-    // failure in either just means fewer suggestion chips or a fallback
-    // to the full-page prompt later, never a broken session.
+    // Bring-your-own-key applies to both providers here, not just
+    // /api/chat's Gemini-only case — scrapeUrl() above already used
+    // whichever Firecrawl key was resolved, and the two calls below are
+    // real Gemini calls that should honor the same preference. Neither
+    // SuggestionService.getOrGenerate() nor RetrievalService.ensureIndexed()
+    // ever throws (both are fail-soft by design), so no extra try/catch
+    // is needed at this call site — a failure in either just means fewer
+    // suggestion chips or a fallback to the full-page prompt later,
+    // never a broken session.
     const requestAiClient = resolveRequestAiClient(request, defaultAiClient);
     const suggestionService = new SuggestionService(requestAiClient, scrapedSiteRepository);
     const retrievalService = new RetrievalService(requestAiClient, chunkRepository);

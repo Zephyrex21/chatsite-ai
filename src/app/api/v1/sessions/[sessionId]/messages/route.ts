@@ -4,6 +4,8 @@ import { ChatService } from '@/lib/services/chat/chat.service';
 import { ChatError, type ChatErrorCode } from '@/lib/services/chat/types';
 import { PrismaChatSessionRepository } from '@/lib/repositories/chat-session.repository';
 import { PrismaSiteChunkRepository } from '@/lib/repositories/site-chunk.repository';
+import { UsageEventRepository } from '@/lib/repositories/usage-event.repository';
+import { estimateTokens } from '@/lib/usage/estimate-tokens';
 import { RetrievalService } from '@/lib/rag/retrieval.service';
 import { GeminiClient } from '@/lib/ai/gemini-client';
 import { getGeminiApiKey } from '@/lib/ai/gemini-api-key';
@@ -12,6 +14,7 @@ import { logger } from '@/lib/logger';
 
 const sessionRepository = new PrismaChatSessionRepository();
 const chunkRepository = new PrismaSiteChunkRepository();
+const usageEventRepository = new UsageEventRepository();
 const geminiClient = new GeminiClient(getGeminiApiKey());
 const chatService = new ChatService(
   geminiClient,
@@ -83,13 +86,23 @@ export async function POST(
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      let fullAnswer = '';
       try {
         if (!first.done && first.value) {
           controller.enqueue(encoder.encode(first.value));
+          fullAnswer += first.value;
         }
         for await (const chunk of generator) {
           controller.enqueue(encoder.encode(chunk));
+          fullAnswer += chunk;
         }
+        // Fire-and-forget — see UsageEventRepository's doc comment for
+        // why this is an estimate, not Gemini's own reported token
+        // count.
+        const visibleAnswer = fullAnswer.split('\u0000')[0] ?? fullAnswer;
+        void usageEventRepository
+          .logGeminiChat(estimateTokens(question, visibleAnswer))
+          .catch((err) => logger.warn('usage.log_failed', { error: String(err) }));
       } catch (err) {
         logger.error('api_v1.ask_stream_interrupted', err, { sessionId, userId });
         controller.enqueue(

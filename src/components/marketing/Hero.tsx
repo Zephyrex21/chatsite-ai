@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { HeroIllustration } from './HeroIllustration';
 import { fadeUp } from '@/lib/motion';
 import { withUserGeminiKeyHeader } from '@/lib/user-gemini-key';
+import { withUserFirecrawlKeyHeader } from '@/lib/user-firecrawl-key';
 
 export function Hero() {
   const router = useRouter();
@@ -32,7 +33,9 @@ export function Hero() {
     try {
       const response = await fetch('/api/chat/session', {
         method: 'POST',
-        headers: withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        headers: withUserFirecrawlKeyHeader(
+          withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        ),
         body: JSON.stringify({ url: url.trim() }),
       });
 

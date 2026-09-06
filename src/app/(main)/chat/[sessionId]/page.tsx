@@ -24,6 +24,7 @@ import { CitationPanelProvider } from '@/components/chat/CitationPanel';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { withUserGeminiKeyHeader } from '@/lib/user-gemini-key';
+import { withUserFirecrawlKeyHeader } from '@/lib/user-firecrawl-key';
 import { EXTRACTION_PRESETS } from '@/lib/ai/extraction-presets';
 
 interface Message {
@@ -215,7 +216,9 @@ export default function ChatPage() {
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        headers: withUserFirecrawlKeyHeader(
+          withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        ),
         body: JSON.stringify({ sessionId, question }),
       });
 
@@ -277,7 +280,7 @@ export default function ChatPage() {
     try {
       const response = await fetch(`/api/chat/session/${sessionId}/sources`, {
         method: 'POST',
-        headers: withUserGeminiKeyHeader(),
+        headers: withUserFirecrawlKeyHeader(withUserGeminiKeyHeader()),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -315,7 +318,9 @@ export default function ChatPage() {
     try {
       const response = await fetch(`/api/chat/session/${sessionId}/sources`, {
         method: 'POST',
-        headers: withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        headers: withUserFirecrawlKeyHeader(
+          withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        ),
         body: JSON.stringify({ url }),
       });
       const data = await response.json();
@@ -349,7 +354,7 @@ export default function ChatPage() {
     async function poll() {
       try {
         const response = await fetch(`/api/crawl/${crawlJobId}`, {
-          headers: withUserGeminiKeyHeader(),
+          headers: withUserFirecrawlKeyHeader(withUserGeminiKeyHeader()),
         });
         const data = await response.json();
         if (cancelled || !response.ok) return;
@@ -391,7 +396,9 @@ export default function ChatPage() {
     try {
       const response = await fetch('/api/crawl', {
         method: 'POST',
-        headers: withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        headers: withUserFirecrawlKeyHeader(
+          withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        ),
         body: JSON.stringify({ sessionId }),
       });
       const data = await response.json();
@@ -414,7 +421,9 @@ export default function ChatPage() {
     try {
       const response = await fetch('/api/extract', {
         method: 'POST',
-        headers: withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        headers: withUserFirecrawlKeyHeader(
+          withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+        ),
         body: JSON.stringify({ sessionId, presetId }),
       });
       const data = await response.json();

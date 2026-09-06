@@ -10,23 +10,36 @@ import {
   setUserGeminiApiKey,
   clearUserGeminiApiKey,
 } from '@/lib/user-gemini-key';
+import {
+  getUserFirecrawlApiKey,
+  setUserFirecrawlApiKey,
+  clearUserFirecrawlApiKey,
+} from '@/lib/user-firecrawl-key';
 
 /**
- * "Bring your own API key" control. Deliberately a small hand-built
- * popover rather than pulling in a dialog/popover library — this is the
- * only place in the app that needs one, and the accessibility surface
- * (Escape to close, click-outside to close) is small enough to own
- * directly rather than take on a new dependency for.
+ * "Bring your own API key" control, covering both providers this app
+ * calls out to: Gemini (chat/embeddings) and Firecrawl (scraping). One
+ * popover for both rather than two separate ones — from the user's
+ * point of view "use my own keys instead of the shared ones" is a
+ * single mental action, even though the two keys are read/written
+ * completely independently (src/lib/user-gemini-key.ts and
+ * src/lib/user-firecrawl-key.ts) and either can be set without the
+ * other. Deliberately a small hand-built popover rather than pulling in
+ * a dialog/popover library — this is the only place in the app that
+ * needs one, and the accessibility surface (Escape to close,
+ * click-outside to close) is small enough to own directly rather than
+ * take on a new dependency for.
  *
- * The key is read/written entirely through src/lib/user-gemini-key.ts
- * (localStorage only) — this component never sends it anywhere itself;
- * that happens per-request from the chat page / Hero via the header
- * helper in that same file.
+ * Neither key is ever sent anywhere by this component itself — each is
+ * attached per-request from the chat page / Hero via that key's own
+ * header helper.
  */
 export function ApiKeySettings() {
   const [isOpen, setIsOpen] = useState(false);
-  const [value, setValue] = useState('');
-  const [hasStoredKey, setHasStoredKey] = useState(false);
+  const [geminiValue, setGeminiValue] = useState('');
+  const [hasStoredGeminiKey, setHasStoredGeminiKey] = useState(false);
+  const [firecrawlValue, setFirecrawlValue] = useState('');
+  const [hasStoredFirecrawlKey, setHasStoredFirecrawlKey] = useState(false);
   const [savedJustNow, setSavedJustNow] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -34,10 +47,13 @@ export function ApiKeySettings() {
   // client-side, so this is an intentional one-time post-mount sync
   // rather than something to restructure around the lint rule.
   useEffect(() => {
-    const existing = getUserGeminiApiKey();
+    const existingGemini = getUserGeminiApiKey();
+    const existingFirecrawl = getUserFirecrawlApiKey();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setValue(existing ?? '');
-    setHasStoredKey(existing !== null);
+    setGeminiValue(existingGemini ?? '');
+    setHasStoredGeminiKey(existingGemini !== null);
+    setFirecrawlValue(existingFirecrawl ?? '');
+    setHasStoredFirecrawlKey(existingFirecrawl !== null);
   }, []);
 
   useEffect(() => {
@@ -60,23 +76,41 @@ export function ApiKeySettings() {
     };
   }, [isOpen]);
 
+  const hasAnyStoredKey = hasStoredGeminiKey || hasStoredFirecrawlKey;
+
   function handleSave() {
-    const trimmed = value.trim();
-    if (trimmed.length === 0) {
+    const trimmedGemini = geminiValue.trim();
+    if (trimmedGemini.length === 0) {
       clearUserGeminiApiKey();
-      setHasStoredKey(false);
+      setHasStoredGeminiKey(false);
     } else {
-      setUserGeminiApiKey(trimmed);
-      setHasStoredKey(true);
+      setUserGeminiApiKey(trimmedGemini);
+      setHasStoredGeminiKey(true);
     }
+
+    const trimmedFirecrawl = firecrawlValue.trim();
+    if (trimmedFirecrawl.length === 0) {
+      clearUserFirecrawlApiKey();
+      setHasStoredFirecrawlKey(false);
+    } else {
+      setUserFirecrawlApiKey(trimmedFirecrawl);
+      setHasStoredFirecrawlKey(true);
+    }
+
     setSavedJustNow(true);
     setTimeout(() => setSavedJustNow(false), 2000);
   }
 
-  function handleClear() {
+  function handleClearGemini() {
     clearUserGeminiApiKey();
-    setValue('');
-    setHasStoredKey(false);
+    setGeminiValue('');
+    setHasStoredGeminiKey(false);
+  }
+
+  function handleClearFirecrawl() {
+    clearUserFirecrawlApiKey();
+    setFirecrawlValue('');
+    setHasStoredFirecrawlKey(false);
   }
 
   return (
@@ -85,14 +119,14 @@ export function ApiKeySettings() {
         variant="ghost"
         size="icon"
         aria-label={
-          hasStoredKey ? 'Your API key is set — manage it' : 'Use your own Gemini API key'
+          hasAnyStoredKey ? 'Your API keys are set — manage them' : 'Use your own API keys'
         }
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
         className="relative"
       >
         <KeyRound className="h-5 w-5" aria-hidden="true" />
-        {hasStoredKey ? (
+        {hasAnyStoredKey ? (
           <span
             aria-hidden="true"
             className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-(--clay-success)"
@@ -104,7 +138,7 @@ export function ApiKeySettings() {
         <div
           ref={panelRef}
           role="dialog"
-          aria-label="Bring your own Gemini API key"
+          aria-label="Bring your own API keys"
           className={cx(
             'absolute top-full right-0 z-30 mt-2 w-80 rounded-(--clay-radius-lg) bg-(--clay-surface) p-5',
             'shadow-[var(--clay-shadow-out)]',
@@ -112,7 +146,7 @@ export function ApiKeySettings() {
         >
           <div className="flex items-start justify-between gap-2">
             <h2 className="font-display text-base font-semibold text-(--clay-text)">
-              Use your own Gemini key
+              Use your own keys
             </h2>
             <button
               type="button"
@@ -125,40 +159,74 @@ export function ApiKeySettings() {
           </div>
 
           <p className="mt-2 text-sm text-(--clay-text-muted)">
-            Optional. Stored only in this browser, never sent to our database — used directly from
-            your device on each request.
+            Optional, and independent of each other. Stored only in this browser, never sent to our
+            database — used directly from your device on each request.
           </p>
 
           <div className="mt-4">
             <TextInput
               label="Gemini API key"
-              hideLabel
               type="password"
               placeholder="AIzaSy…"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
+              value={geminiValue}
+              onChange={(e) => setGeminiValue(e.target.value)}
               autoComplete="off"
             />
+            <div className="mt-1 flex items-center justify-between">
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-(--clay-primary) underline underline-offset-2"
+              >
+                Get a free key from Google AI Studio
+              </a>
+              {hasStoredGeminiKey ? (
+                <button
+                  type="button"
+                  onClick={handleClearGemini}
+                  className="text-xs text-(--clay-text-muted) hover:underline"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
           </div>
 
-          <a
-            href="https://aistudio.google.com/apikey"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 inline-block text-sm text-(--clay-primary) underline underline-offset-2"
-          >
-            Get a free key from Google AI Studio
-          </a>
+          <div className="mt-4">
+            <TextInput
+              label="Firecrawl API key"
+              type="password"
+              placeholder="fc-…"
+              value={firecrawlValue}
+              onChange={(e) => setFirecrawlValue(e.target.value)}
+              autoComplete="off"
+            />
+            <div className="mt-1 flex items-center justify-between">
+              <a
+                href="https://www.firecrawl.dev/app/api-keys"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-(--clay-primary) underline underline-offset-2"
+              >
+                Get a key from Firecrawl
+              </a>
+              {hasStoredFirecrawlKey ? (
+                <button
+                  type="button"
+                  onClick={handleClearFirecrawl}
+                  className="text-xs text-(--clay-text-muted) hover:underline"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          </div>
 
-          <div className="mt-4 flex items-center gap-2">
-            <Button size="md" onClick={handleSave} className="flex-1">
+          <div className="mt-4">
+            <Button size="md" onClick={handleSave} className="w-full">
               {savedJustNow ? 'Saved' : 'Save'}
             </Button>
-            {hasStoredKey ? (
-              <Button variant="secondary" size="md" onClick={handleClear}>
-                Clear
-              </Button>
-            ) : null}
           </div>
         </div>
       ) : null}

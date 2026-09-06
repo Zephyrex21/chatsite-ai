@@ -7,6 +7,8 @@ import { resolveRequestAiClient } from '@/lib/ai/resolve-request-ai-client';
 import { PrismaChatSessionRepository } from '@/lib/repositories/chat-session.repository';
 import { PrismaSiteChunkRepository } from '@/lib/repositories/site-chunk.repository';
 import { RetrievalService } from '@/lib/rag/retrieval.service';
+import { UsageEventRepository } from '@/lib/repositories/usage-event.repository';
+import { estimateTokens } from '@/lib/usage/estimate-tokens';
 import { expensiveRateLimit } from '@/lib/rate-limit/client';
 import { resolveRateLimitIdentifier } from '@/lib/rate-limit/identifier';
 import { logger } from '@/lib/logger';
@@ -14,6 +16,7 @@ import { logger } from '@/lib/logger';
 const sessionRepository = new PrismaChatSessionRepository();
 const chunkRepository = new PrismaSiteChunkRepository();
 const defaultAiClient = new GeminiClient(getGeminiApiKey());
+const usageEventRepository = new UsageEventRepository();
 
 export async function POST(request: Request) {
   const session = await auth();
@@ -90,14 +93,29 @@ export async function POST(request: Request) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      let fullAnswer = '';
       try {
         if (!first.done && first.value) {
           controller.enqueue(encoder.encode(first.value));
+          fullAnswer += first.value;
         }
         for await (const chunk of generator) {
           controller.enqueue(encoder.encode(chunk));
+          fullAnswer += chunk;
         }
         logger.info('chat.completed', { sessionId });
+        // Fire-and-forget — see UsageEventRepository's doc comment for
+        // why this is an estimate, not Gemini's own reported token
+        // count. Strips the trailing NUL-prefixed citation payload
+        // first (that's our own generated metadata, not model output)
+        // and — a known undercount, not a bug — doesn't include the
+        // system/context prompt ChatService builds internally, which
+        // this route never sees. A failure to log usage should never
+        // affect the response the person actually asked for.
+        const visibleAnswer = fullAnswer.split('\u0000')[0] ?? fullAnswer;
+        void usageEventRepository
+          .logGeminiChat(estimateTokens(question, visibleAnswer))
+          .catch((err) => logger.warn('usage.log_failed', { error: String(err) }));
       } catch (err) {
         logger.error('chat.stream_interrupted', err, { sessionId });
         controller.enqueue(

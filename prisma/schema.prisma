@@ -229,6 +229,43 @@ model ApiKey {
   @@map("api_keys")
 }
 
+enum UsageEventType {
+  gemini_chat
+  firecrawl_scrape
+}
+
+/**
+ * A lightweight event log backing the admin usage/cost dashboard —
+ * deliberately NOT a comprehensive telemetry system. Two honest
+ * limitations worth being upfront about (see UsageEventRepository's
+ * doc comment for the full reasoning):
+ *
+ * 1. `estimatedTokens` (gemini_chat events only) is a character-count
+ *    estimate, not Gemini's own reported token usage — capturing the
+ *    real number would mean threading a DB dependency into GeminiClient,
+ *    which is deliberately framework-agnostic and has no repository
+ *    access today. An estimate honestly labeled as such beats a precise
+ *    number that isn't actually accurate.
+ * 2. Only the primary chat-ask and direct-scrape paths log here (see
+ *    each route's own comment) — crawl-page ingestion, widget asks, and
+ *    extraction calls aren't separately instrumented in this version.
+ *    The dashboard undercounts total usage; it doesn't overcount it.
+ *
+ * `fromCache` (firecrawl_scrape events only) IS exact, not an estimate —
+ * it's ScrapingService.scrapeUrl's own existing fromCache signal, not
+ * something newly inferred.
+ */
+model UsageEvent {
+  id              String         @id @default(cuid())
+  type            UsageEventType
+  estimatedTokens Int?
+  fromCache       Boolean?
+  createdAt       DateTime       @default(now())
+
+  @@index([type, createdAt])
+  @@map("usage_events")
+}
+
 /**
  * Tracks one Firecrawl `/v2/crawl` async job for "chat with the whole
  * site" (see docs/adr-0001-tech-stack.md's "Full-site crawl mode deferred

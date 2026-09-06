@@ -7,6 +7,7 @@ import { ScraperError, type ScraperErrorCode } from '@/lib/services/scraping/typ
 import { PrismaScrapedSiteRepository } from '@/lib/repositories/scraped-site.repository';
 import { PrismaSiteChunkRepository } from '@/lib/repositories/site-chunk.repository';
 import { PrismaChatSessionRepository } from '@/lib/repositories/chat-session.repository';
+import { UsageEventRepository } from '@/lib/repositories/usage-event.repository';
 import { RetrievalService } from '@/lib/rag/retrieval.service';
 import { GeminiClient } from '@/lib/ai/gemini-client';
 import { getGeminiApiKey } from '@/lib/ai/gemini-api-key';
@@ -16,6 +17,7 @@ import { logger } from '@/lib/logger';
 const scrapedSiteRepository = new PrismaScrapedSiteRepository();
 const chunkRepository = new PrismaSiteChunkRepository();
 const sessionRepository = new PrismaChatSessionRepository();
+const usageEventRepository = new UsageEventRepository();
 const firecrawlProvider = new FirecrawlProvider(process.env.FIRECRAWL_API_KEY ?? '');
 const scrapingService = new ScrapingService(firecrawlProvider, scrapedSiteRepository);
 const geminiClient = new GeminiClient(getGeminiApiKey());
@@ -60,6 +62,9 @@ export async function POST(request: Request) {
 
   try {
     const site = await scrapingService.scrapeUrl(url);
+    void usageEventRepository
+      .logFirecrawlScrape(site.fromCache)
+      .catch((err) => logger.warn('usage.log_failed', { error: String(err) }));
     await retrievalService.ensureIndexed(site);
     const chatSession = await chatService.createSession(site.id, userId);
 

@@ -4,6 +4,7 @@ import { ChatService } from '@/lib/services/chat/chat.service';
 import { ChatError } from '@/lib/services/chat/types';
 import { ScrapingService } from '@/lib/services/scraping/scraping.service';
 import { FirecrawlProvider } from '@/lib/services/scraping/firecrawl-provider';
+import { resolveRequestScraperProvider } from '@/lib/services/scraping/resolve-request-scraper';
 import { ScraperError } from '@/lib/services/scraping/types';
 import { PrismaScrapedSiteRepository } from '@/lib/repositories/scraped-site.repository';
 import { PrismaSiteChunkRepository } from '@/lib/repositories/site-chunk.repository';
@@ -27,8 +28,7 @@ const MAX_TOTAL_SOURCES = 25;
 const sessionRepository = new PrismaChatSessionRepository();
 const scrapedSiteRepository = new PrismaScrapedSiteRepository();
 const chunkRepository = new PrismaSiteChunkRepository();
-const firecrawlProvider = new FirecrawlProvider(process.env.FIRECRAWL_API_KEY ?? '');
-const scrapingService = new ScrapingService(firecrawlProvider, scrapedSiteRepository);
+const defaultFirecrawlProvider = new FirecrawlProvider(process.env.FIRECRAWL_API_KEY ?? '');
 
 const chatService = new ChatService(new GeminiClient(getGeminiApiKey()), sessionRepository);
 const defaultAiClient = new GeminiClient(getGeminiApiKey());
@@ -104,6 +104,8 @@ export async function POST(
 
     const requestAiClient = resolveRequestAiClient(request, defaultAiClient);
     const retrievalService = new RetrievalService(requestAiClient, chunkRepository);
+    const scraperProvider = resolveRequestScraperProvider(request, defaultFirecrawlProvider);
+    const scrapingService = new ScrapingService(scraperProvider, scrapedSiteRepository);
 
     if (requestedUrl) {
       if (alreadyIncludedUrls.includes(requestedUrl)) {
@@ -125,7 +127,7 @@ export async function POST(
       });
     }
 
-    const crawlService = new CrawlService(firecrawlProvider, scrapingService, retrievalService);
+    const crawlService = new CrawlService(scraperProvider, scrapingService, retrievalService);
     const addedSites = await crawlService.discoverAndIndexRelatedPages(
       chatSession.site.url,
       alreadyIncludedUrls,

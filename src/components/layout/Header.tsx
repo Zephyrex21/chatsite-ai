@@ -1,43 +1,45 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession, signIn, signOut } from 'next-auth/react';
 import { LogOut, Menu, Terminal } from 'lucide-react';
+import { Brand } from './Brand';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Button } from '@/components/ui/Button';
 import { ApiKeySettings } from '@/components/settings/ApiKeySettings';
 
-export function Header({ onToggleSidebar }: { onToggleSidebar?: () => void }) {
+export function Header({
+  onToggleSidebar,
+  sidebarOpen,
+}: {
+  onToggleSidebar: () => void;
+  sidebarOpen: boolean;
+}) {
   const { data: session, status } = useSession();
   const router = useRouter();
 
   return (
-    <header className="flex w-full items-center justify-between px-6 py-5 sm:px-10">
-      <div className="flex items-center gap-3">
-        {onToggleSidebar ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Toggle history sidebar"
-            className="md:hidden"
-            onClick={onToggleSidebar}
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          </Button>
-        ) : null}
-        <Link
-          href="/"
-          className="font-display text-xl font-semibold tracking-tight text-(--clay-text)"
+    <header className="sticky top-0 z-20 flex min-h-16 w-full items-center justify-between gap-2 border-b border-(--ui-line) bg-(--clay-bg) px-3 sm:px-6">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Toggle history sidebar"
+          aria-expanded={sidebarOpen}
+          aria-controls="mobile-chat-history"
+          className="md:hidden"
+          onClick={onToggleSidebar}
         >
-          ChatSite
-        </Link>
+          <Menu className="h-5 w-5" aria-hidden="true" />
+        </Button>
+        <Brand className="md:hidden" />
+        <span className="hidden text-sm font-bold md:block">Workspace</span>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         {status === 'authenticated' ? (
           <>
-            <span className="hidden text-sm text-(--clay-text-muted) sm:inline">
+            <span className="hidden max-w-40 truncate text-sm text-(--clay-text-muted) lg:inline">
               {session.user?.name ?? session.user?.email}
             </span>
             <Button

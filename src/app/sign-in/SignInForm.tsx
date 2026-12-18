@@ -3,6 +3,7 @@
 import { signIn } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { Brand } from '@/components/layout/Brand';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 
@@ -18,12 +19,12 @@ export function SignInForm() {
 
   return (
     <main className="flex min-h-full flex-1 items-center justify-center px-6 py-16">
-      <Card variant="raised" className="w-full max-w-sm text-center">
-        <Link href="/" className="font-display text-xl font-semibold text-(--clay-text)">
-          ChatSite
-        </Link>
+      <Card variant="raised" className="w-full max-w-md p-7 text-center sm:p-10">
+        <Brand className="mx-auto" />
 
-        <h1 className="font-display mt-6 text-2xl font-semibold text-(--clay-text)">Sign in</h1>
+        <h1 className="font-display mt-7 text-3xl font-extrabold tracking-tight text-(--clay-text)">
+          Sign in
+        </h1>
         <p className="mt-2 text-sm text-(--clay-text-muted)">
           Save your conversations and pick up where you left off.
         </p>

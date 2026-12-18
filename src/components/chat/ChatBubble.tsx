@@ -1,3 +1,4 @@
+import { ScanText } from 'lucide-react';
 import { cx } from '@/lib/cx';
 import { Markdown } from './Markdown';
 import type { CitationSource } from './CitationBadge';
@@ -13,13 +14,23 @@ export function ChatBubble({ role, content, isStreaming, sources }: ChatBubblePr
   const isUser = role === 'user';
 
   return (
-    <div className={cx('flex w-full', isUser ? 'justify-end' : 'justify-start')}>
+    <div
+      className={cx(
+        'flex w-full min-w-0 gap-2.5 sm:gap-3',
+        isUser ? 'justify-end' : 'justify-start',
+      )}
+    >
+      {!isUser && (
+        <span className="feature-icon mt-1">
+          <ScanText className="size-5" aria-hidden="true" />
+        </span>
+      )}
       <div
         className={cx(
-          'max-w-[80%] rounded-(--clay-radius-lg) px-5 py-3 text-[15px] leading-relaxed',
+          'max-w-[90%] min-w-0 rounded-(--clay-radius-lg) px-3.5 py-3 text-[15px] leading-relaxed [overflow-wrap:anywhere] sm:max-w-[86%] sm:px-5',
           isUser
-            ? 'bg-(--clay-primary) text-white shadow-[var(--clay-shadow-out-sm)]'
-            : 'bg-(--clay-surface) text-(--clay-text) shadow-[var(--clay-shadow-out-sm)]',
+            ? 'rounded-br-sm bg-(--clay-primary-tint) text-(--clay-text)'
+            : 'rounded-tl-sm border border-(--ui-line) bg-(--clay-surface) text-(--clay-text)',
         )}
       >
         {isUser ? (

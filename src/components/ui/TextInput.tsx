@@ -11,12 +11,6 @@ type TextInputProps = InputHTMLAttributes<HTMLInputElement> & {
   error?: string;
 };
 
-/**
- * Inputs use the inset shadow (look carved into the surface) — the
- * opposite of buttons/cards, which are raised. That contrast is what
- * makes claymorphism read as a coherent physical metaphor rather than
- * "everything has a soft shadow."
- */
 export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function TextInput(
   { label, hideLabel, error, id, className, ...props },
   ref,
@@ -35,10 +29,8 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function T
         aria-invalid={Boolean(error)}
         aria-describedby={errorId}
         className={cx(
-          'h-14 w-full rounded-(--clay-radius-md) bg-(--clay-surface) px-5 text-base text-(--clay-text)',
-          'shadow-[var(--clay-shadow-in)] transition-shadow duration-150 outline-none',
-          'placeholder:text-(--clay-text-muted)',
-          error && 'shadow-[0_0_0_2px_var(--clay-danger)_inset]',
+          'h-12 w-full rounded-(--clay-radius-sm) border border-(--ui-line) bg-(--ui-field) px-3.5 text-base text-(--clay-text) placeholder:text-(--clay-text-muted)',
+          error && 'border-(--clay-danger)',
           className,
         )}
         {...props}

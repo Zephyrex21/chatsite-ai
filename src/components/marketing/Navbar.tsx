@@ -1,82 +1,60 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useSession, signIn, signOut } from 'next-auth/react';
-import { LogOut } from 'lucide-react';
-import { cx } from '@/lib/cx';
+import { ArrowUpRight, LogOut } from 'lucide-react';
+import { Brand } from '@/components/layout/Brand';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Button } from '@/components/ui/Button';
 import { ApiKeySettings } from '@/components/settings/ApiKeySettings';
 
 export function Navbar() {
   const { data: session, status } = useSession();
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   return (
-    <header
-      className={cx(
-        'sticky top-0 z-20 flex w-full items-center justify-between px-6 py-5 transition-all duration-300 sm:px-10',
-        scrolled
-          ? 'border-b border-(--clay-text-muted)/10 bg-(--clay-bg)/80 shadow-[var(--clay-shadow-out-sm)] backdrop-blur-md'
-          : 'border-b border-transparent bg-transparent',
-      )}
-    >
-      <Link
-        href="/"
-        className="font-display text-xl font-semibold tracking-tight text-(--clay-text)"
-      >
-        ChatSite
-      </Link>
+    <header className="marketing-nav">
+      <div className="marketing-wrap marketing-nav-inner">
+        <Brand />
+        <nav aria-label="Main navigation" className="marketing-nav-links">
+          <a href="#how-it-works">How it works</a>
+          <a href="#features">Features</a>
+          <a
+            href="https://github.com/Zephyrex21/chatsite-ai"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub <ArrowUpRight className="size-3" aria-hidden="true" />
+          </a>
+        </nav>
 
-      <nav className="hidden items-center gap-8 text-sm font-medium text-(--clay-text-muted) sm:flex">
-        <a href="#how-it-works" className="transition-colors hover:text-(--clay-text)">
-          How it works
-        </a>
-        <a href="#features" className="transition-colors hover:text-(--clay-text)">
-          Features
-        </a>
-        <a
-          href="https://github.com/Zephyrex21/chatsite-ai"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="transition-colors hover:text-(--clay-text)"
-        >
-          GitHub
-        </a>
-      </nav>
-
-      <div className="flex items-center gap-3">
-        {status === 'authenticated' ? (
-          <>
-            <span className="hidden max-w-[10rem] truncate text-sm text-(--clay-text-muted) sm:inline">
-              {session.user?.name ?? session.user?.email}
-            </span>
+        <div className="flex items-center gap-1 sm:gap-2">
+          <ApiKeySettings />
+          <ThemeToggle />
+          {status === 'authenticated' ? (
+            <>
+              <span className="hidden max-w-32 truncate text-sm text-(--clay-text-muted) lg:block">
+                {session.user?.name ?? session.user?.email}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Sign out"
+                onClick={() => signOut({ callbackUrl: '/' })}
+              >
+                <LogOut className="size-4" aria-hidden="true" />
+              </Button>
+            </>
+          ) : status === 'unauthenticated' ? (
             <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Sign out"
-              onClick={() => signOut({ callbackUrl: '/' })}
+              variant="secondary"
+              onClick={() => signIn()}
+              className="shrink-0 whitespace-nowrap"
             >
-              <LogOut className="h-5 w-5" aria-hidden="true" />
+              Sign in
             </Button>
-          </>
-        ) : status === 'unauthenticated' ? (
-          <Button variant="secondary" size="md" onClick={() => signIn()}>
-            Sign in
-          </Button>
-        ) : (
-          <div className="h-11 w-20" aria-hidden="true" />
-        )}
-        <ApiKeySettings />
-        <ThemeToggle />
+          ) : (
+            <div className="h-10 w-[62px] sm:w-[76px]" aria-hidden="true" />
+          )}
+        </div>
       </div>
     </header>
   );

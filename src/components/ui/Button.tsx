@@ -14,22 +14,19 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: 'bg-(--clay-primary) text-white',
-  secondary: 'bg-(--clay-surface) text-(--clay-text)',
-  ghost: 'bg-transparent text-(--clay-text) shadow-none hover:bg-(--clay-surface)',
+  primary: 'bg-(--clay-primary) text-white hover:bg-(--clay-primary-dark)',
+  secondary:
+    'border border-(--ui-line) bg-(--clay-surface) text-(--clay-text) hover:bg-(--clay-primary-tint)',
+  ghost:
+    'bg-transparent text-(--clay-text-muted) hover:bg-(--clay-primary-tint) hover:text-(--clay-text)',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  md: 'h-11 px-6 text-sm',
-  lg: 'h-14 px-8 text-base',
-  icon: 'h-11 w-11 p-0',
+  md: 'min-h-10 px-4 text-sm',
+  lg: 'min-h-12 px-5 text-sm',
+  icon: 'size-10 shrink-0 p-0',
 };
 
-/**
- * The core claymorphic interaction: raised by default, swaps to the inset
- * "pressed" shadow on :active. This swap is the single detail that makes
- * claymorphism read as tactile rather than just "soft drop shadow."
- */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'primary', size = 'md', isLoading, disabled, className, children, ...props },
   ref,
@@ -39,9 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       disabled={disabled || isLoading}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-(--clay-radius-md) font-semibold',
-        'shadow-[var(--clay-shadow-out-sm)] transition-all duration-150 ease-out',
-        'active:scale-[0.98] active:shadow-[var(--clay-shadow-pressed)]',
+        'inline-flex items-center justify-center gap-2 rounded-(--clay-radius-sm) font-semibold transition-colors duration-150',
         'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],

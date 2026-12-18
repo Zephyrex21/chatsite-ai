@@ -572,15 +572,15 @@ export default function ChatPage() {
   return (
     <CitationPanelProvider>
       <div className="flex min-h-full flex-1 flex-col">
-        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pb-8 sm:px-6">
+        <main className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col gap-6 px-4 pt-6 pb-6 sm:px-7 sm:pt-8">
           {loadError ? (
             <p role="alert" className="mt-10 text-center text-(--clay-danger)">
               {loadError}
             </p>
           ) : session ? (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-3">
-                <div className="flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="w-full min-w-0 sm:w-auto sm:flex-1">
                   <SitePreviewCard url={session.site.url} title={session.site.title} />
                 </div>
                 <Button
@@ -657,7 +657,7 @@ export default function ChatPage() {
                         <button
                           type="button"
                           onClick={handleCopySnippet}
-                          className="font-medium text-(--clay-primary) hover:underline"
+                          className="font-medium text-(--ui-link) hover:underline"
                         >
                           {snippetCopied ? 'Copied!' : 'Copy snippet'}
                         </button>
@@ -740,7 +740,7 @@ export default function ChatPage() {
                   type="button"
                   onClick={handleAddRelatedPages}
                   disabled={isAddingSources}
-                  className="ml-1 inline-flex items-center gap-1 font-medium text-(--clay-primary) hover:underline disabled:opacity-60"
+                  className="ml-1 inline-flex items-center gap-1 font-medium text-(--ui-link) hover:underline disabled:opacity-60"
                 >
                   <Plus className="h-3 w-3" aria-hidden="true" />
                   {isAddingSources ? 'Looking…' : 'Add related pages'}
@@ -755,7 +755,7 @@ export default function ChatPage() {
                   <button
                     type="button"
                     onClick={() => setCompareStatus('entering')}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-(--clay-primary) hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-(--ui-link) hover:underline"
                   >
                     <GitCompare className="h-3 w-3" aria-hidden="true" />
                     Compare with another page
@@ -778,7 +778,7 @@ export default function ChatPage() {
                   <button
                     type="submit"
                     disabled={compareStatus === 'loading'}
-                    className="font-semibold text-(--clay-primary) hover:underline disabled:opacity-60"
+                    className="font-semibold text-(--ui-link) hover:underline disabled:opacity-60"
                   >
                     {compareStatus === 'loading' ? 'Adding…' : 'Add'}
                   </button>
@@ -804,7 +804,7 @@ export default function ChatPage() {
                   <button
                     type="button"
                     onClick={() => setCrawlStatus('confirm')}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-(--clay-primary) hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-(--ui-link) hover:underline"
                   >
                     <Search className="h-3 w-3" aria-hidden="true" />
                     Crawl entire site
@@ -819,7 +819,7 @@ export default function ChatPage() {
                   <button
                     type="button"
                     onClick={handleStartCrawl}
-                    className="font-semibold text-(--clay-primary) hover:underline"
+                    className="font-semibold text-(--ui-link) hover:underline"
                   >
                     Start crawl
                   </button>
@@ -875,7 +875,7 @@ export default function ChatPage() {
                   <button
                     type="button"
                     onClick={() => setExtractStatus('choosing')}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-(--clay-primary) hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-(--ui-link) hover:underline"
                   >
                     <Table2 className="h-3 w-3" aria-hidden="true" />
                     Extract as data
@@ -890,7 +890,7 @@ export default function ChatPage() {
                       type="button"
                       onClick={() => handleExtract(preset.id)}
                       title={preset.description}
-                      className="rounded-full bg-(--clay-surface) px-2.5 py-1 font-medium text-(--clay-primary) shadow-[var(--clay-shadow-out)] transition-colors hover:bg-(--clay-primary) hover:text-white"
+                      className="rounded-full bg-(--clay-surface) px-2.5 py-1 font-medium text-(--ui-link) shadow-[var(--clay-shadow-out)] transition-colors hover:bg-(--clay-primary) hover:text-white"
                     >
                       {preset.label}
                     </button>
@@ -931,14 +931,14 @@ export default function ChatPage() {
                           <button
                             type="button"
                             onClick={handleDownloadExtractCsv}
-                            className="font-medium text-(--clay-primary) hover:underline"
+                            className="font-medium text-(--ui-link) hover:underline"
                           >
                             Download CSV
                           </button>
                           <button
                             type="button"
                             onClick={handleDownloadExtractJson}
-                            className="font-medium text-(--clay-primary) hover:underline"
+                            className="font-medium text-(--ui-link) hover:underline"
                           >
                             Download JSON
                           </button>
@@ -1002,11 +1002,19 @@ export default function ChatPage() {
             </div>
           )}
 
-          <div className="flex flex-1 flex-col gap-4 overflow-y-auto py-2" aria-live="polite">
+          <div className="flex min-w-0 flex-1 flex-col gap-4 py-2 sm:gap-5" aria-live="polite">
             {messages.length === 0 && session ? (
-              <p className="mt-8 text-center text-(--clay-text-muted)">
-                Ask anything about {session.site.title ?? session.site.url}.
-              </p>
+              <div className="mx-auto my-8 max-w-lg text-center sm:my-14">
+                <span className="feature-icon mb-4">
+                  <Globe2 className="size-5" aria-hidden="true" />
+                </span>
+                <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  Ask about this page
+                </h1>
+                <p className="mt-2 text-sm break-words text-(--clay-text-muted)">
+                  {session.site.title ?? session.site.url}
+                </p>
+              </div>
             ) : null}
             {messages.map((message, index) => (
               <ChatBubble
@@ -1036,7 +1044,7 @@ export default function ChatPage() {
             />
           ) : null}
 
-          <div className="sticky bottom-4">
+          <div className="sticky bottom-0 z-10 bg-(--clay-bg) pt-2 pb-3">
             <ChatComposer onSend={handleSend} disabled={isAsking || !session} />
           </div>
         </main>

@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSession, signIn } from 'next-auth/react';
-import { MessageSquare, Plus, Trash2 } from 'lucide-react';
+import { MessageSquare, Plus, Trash2, X } from 'lucide-react';
+import { Brand } from './Brand';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { cx } from '@/lib/cx';
@@ -16,7 +17,13 @@ interface SessionSummary {
   updatedAt: string;
 }
 
-export function SessionSidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function SessionSidebar({
+  onNavigate,
+  onClose,
+}: {
+  onNavigate?: () => void;
+  onClose?: () => void;
+}) {
   const { status } = useSession();
   const pathname = usePathname();
   const router = useRouter();
@@ -70,12 +77,22 @@ export function SessionSidebar({ onNavigate }: { onNavigate?: () => void }) {
   }
 
   return (
-    <aside className="flex h-full w-full flex-col gap-4 overflow-y-auto p-4">
-      <Link href="/" onClick={onNavigate}>
-        <Button variant="secondary" className="w-full justify-start gap-2">
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          New chat
-        </Button>
+    <aside className="flex h-full w-full flex-col gap-5 overflow-y-auto p-4">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <Brand />
+        {onClose && (
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close chat history">
+            <X className="size-4" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+      <Link
+        href="/"
+        onClick={onNavigate}
+        className="inline-flex min-h-11 items-center gap-2 rounded-(--clay-radius-sm) bg-(--clay-primary) px-3 text-sm font-bold text-white hover:bg-(--clay-primary-dark)"
+      >
+        <Plus className="size-4" aria-hidden="true" />
+        New chat
       </Link>
 
       <div className="flex-1">
@@ -144,6 +161,7 @@ export function SessionSidebar({ onNavigate }: { onNavigate?: () => void }) {
                   <Link
                     href={`/chat/${session.id}`}
                     onClick={onNavigate}
+                    aria-current={isActive ? 'page' : undefined}
                     className={cx(
                       'flex items-center gap-2 rounded-(--clay-radius-sm) py-2 pr-9 pl-3 text-sm transition-shadow',
                       isActive

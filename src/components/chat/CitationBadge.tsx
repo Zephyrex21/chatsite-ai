@@ -40,7 +40,7 @@ export function CitationBadge({ index, source }: { index: number; source?: Citat
       aria-label={`Show source ${index}`}
       className={cx(
         'mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 align-super text-[10px] font-semibold',
-        'bg-(--clay-primary-tint) text-(--clay-primary) transition-colors hover:bg-(--clay-primary) hover:text-white',
+        'bg-(--clay-primary-tint) text-(--ui-link) transition-colors hover:bg-(--clay-primary) hover:text-white',
       )}
     >
       {index}

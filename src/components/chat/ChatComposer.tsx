@@ -23,7 +23,10 @@ export function ChatComposer({ onSend, disabled }: ChatComposerProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full items-end gap-3">
+    <form
+      onSubmit={handleSubmit}
+      className="flex w-full items-end gap-2 rounded-(--clay-radius-lg) border border-(--ui-line) bg-(--clay-surface) p-2 shadow-[var(--clay-shadow-out-sm)] focus-within:border-(--ui-focus)"
+    >
       <label htmlFor="chat-composer-input" className="sr-only">
         Ask a question about this page
       </label>
@@ -33,7 +36,7 @@ export function ChatComposer({ onSend, disabled }: ChatComposerProps) {
         onChange={(e) => setValue(e.target.value)}
         maxLength={4000}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             handleSubmit(e);
           }
@@ -42,8 +45,7 @@ export function ChatComposer({ onSend, disabled }: ChatComposerProps) {
         rows={1}
         disabled={disabled}
         className={cx(
-          'max-h-40 min-h-14 flex-1 resize-none rounded-(--clay-radius-md) bg-(--clay-surface) px-5 py-4 text-base',
-          'shadow-[var(--clay-shadow-in)] outline-none placeholder:text-(--clay-text-muted)',
+          'max-h-40 min-h-10 min-w-0 flex-1 resize-none rounded-(--clay-radius-sm) bg-transparent px-3 py-2 text-base placeholder:text-(--clay-text-muted)',
           'disabled:opacity-60',
         )}
       />

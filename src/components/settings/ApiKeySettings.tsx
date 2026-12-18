@@ -140,7 +140,7 @@ export function ApiKeySettings() {
           role="dialog"
           aria-label="Bring your own API keys"
           className={cx(
-            'absolute top-full right-0 z-30 mt-2 w-80 rounded-(--clay-radius-lg) bg-(--clay-surface) p-5',
+            'api-key-panel absolute top-full right-0 z-30 mt-2 w-80 rounded-(--clay-radius-lg) bg-(--clay-surface) p-5',
             'shadow-[var(--clay-shadow-out)]',
           )}
         >
@@ -177,7 +177,7 @@ export function ApiKeySettings() {
                 href="https://aistudio.google.com/apikey"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-(--clay-primary) underline underline-offset-2"
+                className="text-xs text-(--ui-link) underline underline-offset-2"
               >
                 Get a free key from Google AI Studio
               </a>
@@ -207,7 +207,7 @@ export function ApiKeySettings() {
                 href="https://www.firecrawl.dev/app/api-keys"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-(--clay-primary) underline underline-offset-2"
+                className="text-xs text-(--ui-link) underline underline-offset-2"
               >
                 Get a key from Firecrawl
               </a>

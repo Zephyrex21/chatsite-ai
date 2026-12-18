@@ -18,7 +18,7 @@ export function ThemeToggle() {
   }, []);
 
   if (!mounted) {
-    return <div className="h-11 w-11" aria-hidden="true" />;
+    return <div className="size-10" aria-hidden="true" />;
   }
 
   const isDark = resolvedTheme === 'dark';

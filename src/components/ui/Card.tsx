@@ -2,7 +2,7 @@ import type { HTMLAttributes } from 'react';
 import { cx } from '@/lib/cx';
 
 type CardProps = HTMLAttributes<HTMLDivElement> & {
-  /** Raised (popped out, default) or inset (carved in — used for containers around input fields). */
+  /** Use the inset variant for secondary groups of content. */
   variant?: 'raised' | 'inset';
 };
 

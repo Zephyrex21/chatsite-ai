@@ -15,12 +15,13 @@ const FEATURES = [
   {
     icon: FolderClock,
     title: 'Pick up where you left off',
-    description: 'Sign in to keep a history of your conversations.',
+    description: 'Sign in to save conversations and search them by page title or URL.',
   },
   {
     icon: Share2,
     title: 'Share or export a conversation',
-    description: 'Send a read-only link or download the discussion as Markdown.',
+    description:
+      'Copy an answer with its sources, send a read-only link, or download the chat as Markdown.',
   },
 ];
 

@@ -202,7 +202,7 @@ export default function ChatPage() {
   }, [session]);
 
   useEffect(() => {
-    scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messages.length) scrollAnchorRef.current?.scrollIntoView({ block: 'end' });
   }, [messages]);
 
   async function handleSend(question: string) {
@@ -724,273 +724,275 @@ export default function ChatPage() {
                 </div>
               ) : null}
 
-              {/* Whole-site chat: shows how many extra pages are grounding
+              <div className="chat-tools">
+                {/* Whole-site chat: shows how many extra pages are grounding
                 this conversation, and a way to pull in more. */}
-              <div className="flex items-center gap-2 px-1 text-xs text-(--clay-text-muted)">
-                <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
-                {session.additionalSources.length > 0 ? (
-                  <span>
-                    Also grounded in {session.additionalSources.length} more linked page
-                    {session.additionalSources.length === 1 ? '' : 's'}
-                  </span>
-                ) : (
-                  <span>Grounded in this one page</span>
-                )}
-                <button
-                  type="button"
-                  onClick={handleAddRelatedPages}
-                  disabled={isAddingSources}
-                  className="ml-1 inline-flex items-center gap-1 font-medium text-(--ui-link) hover:underline disabled:opacity-60"
-                >
-                  <Plus className="h-3 w-3" aria-hidden="true" />
-                  {isAddingSources ? 'Looking…' : 'Add related pages'}
-                </button>
-              </div>
+                <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-(--clay-text-muted)">
+                  <Globe2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {session.additionalSources.length > 0 ? (
+                    <span>
+                      Also grounded in {session.additionalSources.length} more linked page
+                      {session.additionalSources.length === 1 ? '' : 's'}
+                    </span>
+                  ) : (
+                    <span>Grounded in this one page</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleAddRelatedPages}
+                    disabled={isAddingSources}
+                    className="ml-1 inline-flex items-center gap-1 font-medium text-(--ui-link) hover:underline disabled:opacity-60"
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    {isAddingSources ? 'Looking…' : 'Add related pages'}
+                  </button>
+                </div>
 
-              {/* Compare mode: link an arbitrary, caller-chosen URL (any
+                {/* Compare mode: link an arbitrary, caller-chosen URL (any
                 domain — unlike "Add related pages" above, which only
                 discovers same-domain links) so questions can span both. */}
-              {compareStatus === 'idle' ? (
-                <div className="px-1">
-                  <button
-                    type="button"
-                    onClick={() => setCompareStatus('entering')}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-(--ui-link) hover:underline"
+                {compareStatus === 'idle' ? (
+                  <div className="px-1">
+                    <button
+                      type="button"
+                      onClick={() => setCompareStatus('entering')}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-(--ui-link) hover:underline"
+                    >
+                      <GitCompare className="h-3 w-3" aria-hidden="true" />
+                      Compare with another page
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleAddCompareUrl}
+                    className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs dark:bg-white/5"
                   >
-                    <GitCompare className="h-3 w-3" aria-hidden="true" />
-                    Compare with another page
-                  </button>
-                </div>
-              ) : (
-                <form
-                  onSubmit={handleAddCompareUrl}
-                  className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs dark:bg-white/5"
-                >
-                  <input
-                    type="url"
-                    value={compareUrl}
-                    onChange={(event) => setCompareUrl(event.target.value)}
-                    placeholder="https://a-competitor.com/pricing"
-                    required
-                    disabled={compareStatus === 'loading'}
-                    className="min-w-0 flex-1 rounded-(--clay-radius-sm) bg-(--clay-surface) px-2 py-1 text-(--clay-text) shadow-[var(--clay-shadow-in)] focus:outline-none disabled:opacity-60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={compareStatus === 'loading'}
-                    className="font-semibold text-(--ui-link) hover:underline disabled:opacity-60"
-                  >
-                    {compareStatus === 'loading' ? 'Adding…' : 'Add'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCompareStatus('idle');
-                      setCompareUrl('');
-                    }}
-                    disabled={compareStatus === 'loading'}
-                    className="text-(--clay-text-muted) hover:underline disabled:opacity-60"
-                  >
-                    Cancel
-                  </button>
-                </form>
-              )}
+                    <input
+                      type="url"
+                      value={compareUrl}
+                      onChange={(event) => setCompareUrl(event.target.value)}
+                      placeholder="https://a-competitor.com/pricing"
+                      required
+                      disabled={compareStatus === 'loading'}
+                      className="min-w-0 flex-1 rounded-(--clay-radius-sm) bg-(--clay-surface) px-2 py-1 text-(--clay-text) shadow-[var(--clay-shadow-in)] focus:outline-none disabled:opacity-60"
+                    />
+                    <button
+                      type="submit"
+                      disabled={compareStatus === 'loading'}
+                      className="font-semibold text-(--ui-link) hover:underline disabled:opacity-60"
+                    >
+                      {compareStatus === 'loading' ? 'Adding…' : 'Add'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCompareStatus('idle');
+                        setCompareUrl('');
+                      }}
+                      disabled={compareStatus === 'loading'}
+                      className="text-(--clay-text-muted) hover:underline disabled:opacity-60"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                )}
 
-              {/* Full-site crawl: a slower, deeper alternative to "Add
+                {/* Full-site crawl: a slower, deeper alternative to "Add
                 related pages" above — an async Firecrawl job covering up
                 to CRAWL_PAGES_DISPLAY_CAP pages instead of a handful. */}
-              {crawlStatus === 'idle' ? (
-                <div className="px-1">
-                  <button
-                    type="button"
-                    onClick={() => setCrawlStatus('confirm')}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-(--ui-link) hover:underline"
-                  >
-                    <Search className="h-3 w-3" aria-hidden="true" />
-                    Crawl entire site
-                  </button>
-                </div>
-              ) : crawlStatus === 'confirm' ? (
-                <div className="flex flex-wrap items-center gap-3 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs text-(--clay-text-muted) dark:bg-white/5">
-                  <span>
-                    This may use up to {CRAWL_PAGES_DISPLAY_CAP} Firecrawl credits and take a minute
-                    or two.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleStartCrawl}
-                    className="font-semibold text-(--ui-link) hover:underline"
-                  >
-                    Start crawl
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCrawlStatus('idle')}
-                    className="hover:underline"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 px-1 text-xs text-(--clay-text-muted)">
-                  <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    {crawlStatus === 'starting' || !crawlProgress
-                      ? 'Starting crawl…'
-                      : crawlStatus === 'scraping'
-                        ? `Crawling site… ${crawlProgress.pagesScraped}/${Math.max(crawlProgress.pagesFound, crawlProgress.pagesScraped, 1)} pages`
-                        : crawlStatus === 'completed'
-                          ? `Crawl complete — ${crawlProgress.pagesScraped} page${crawlProgress.pagesScraped === 1 ? '' : 's'} scraped`
-                          : 'The crawl did not finish. Try again later.'}
-                  </span>
-                  {crawlStatus === 'scraping' && crawlProgress ? (
-                    <span
-                      className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-black/10 dark:bg-white/10"
-                      role="img"
-                      aria-label="Crawl progress"
+                {crawlStatus === 'idle' ? (
+                  <div className="px-1">
+                    <button
+                      type="button"
+                      onClick={() => setCrawlStatus('confirm')}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-(--ui-link) hover:underline"
                     >
-                      <span
-                        className="block h-full rounded-full bg-(--clay-primary) transition-[width]"
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            Math.round(
-                              (crawlProgress.pagesScraped /
-                                Math.max(crawlProgress.pagesFound, crawlProgress.pagesLimit, 1)) *
-                                100,
-                            ),
-                          )}%`,
-                        }}
-                      />
+                      <Search className="h-3 w-3" aria-hidden="true" />
+                      Crawl entire site
+                    </button>
+                  </div>
+                ) : crawlStatus === 'confirm' ? (
+                  <div className="flex flex-wrap items-center gap-3 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs text-(--clay-text-muted) dark:bg-white/5">
+                    <span>
+                      This may use up to {CRAWL_PAGES_DISPLAY_CAP} Firecrawl credits and take a
+                      minute or two.
                     </span>
-                  ) : null}
-                </div>
-              )}
+                    <button
+                      type="button"
+                      onClick={handleStartCrawl}
+                      className="font-semibold text-(--ui-link) hover:underline"
+                    >
+                      Start crawl
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCrawlStatus('idle')}
+                      className="hover:underline"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-(--clay-text-muted)">
+                    <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {crawlStatus === 'starting' || !crawlProgress
+                        ? 'Starting crawl…'
+                        : crawlStatus === 'scraping'
+                          ? `Crawling site… ${crawlProgress.pagesScraped}/${Math.max(crawlProgress.pagesFound, crawlProgress.pagesScraped, 1)} pages`
+                          : crawlStatus === 'completed'
+                            ? `Crawl complete — ${crawlProgress.pagesScraped} page${crawlProgress.pagesScraped === 1 ? '' : 's'} scraped`
+                            : 'The crawl did not finish. Try again later.'}
+                    </span>
+                    {crawlStatus === 'scraping' && crawlProgress ? (
+                      <span
+                        className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-black/10 dark:bg-white/10"
+                        role="img"
+                        aria-label="Crawl progress"
+                      >
+                        <span
+                          className="block h-full rounded-full bg-(--clay-primary) transition-[width]"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.round(
+                                (crawlProgress.pagesScraped /
+                                  Math.max(crawlProgress.pagesFound, crawlProgress.pagesLimit, 1)) *
+                                  100,
+                              ),
+                            )}%`,
+                          }}
+                        />
+                      </span>
+                    ) : null}
+                  </div>
+                )}
 
-              {/* Structured extraction: pulls a table (pricing, products,
+                {/* Structured extraction: pulls a table (pricing, products,
                 or contact info) out of the primary page instead of a
                 chat answer — Phase 13's "Extract as data". */}
-              {extractStatus === 'idle' ? (
-                <div className="px-1">
-                  <button
-                    type="button"
-                    onClick={() => setExtractStatus('choosing')}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-(--ui-link) hover:underline"
-                  >
-                    <Table2 className="h-3 w-3" aria-hidden="true" />
-                    Extract as data
-                  </button>
-                </div>
-              ) : extractStatus === 'choosing' ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs dark:bg-white/5">
-                  <span className="text-(--clay-text-muted)">What should I pull out?</span>
-                  {EXTRACTION_PRESETS.map((preset) => (
+                {extractStatus === 'idle' ? (
+                  <div className="px-1">
                     <button
-                      key={preset.id}
                       type="button"
-                      onClick={() => handleExtract(preset.id)}
-                      title={preset.description}
-                      className="rounded-full bg-(--clay-surface) px-2.5 py-1 font-medium text-(--ui-link) shadow-[var(--clay-shadow-out)] transition-colors hover:bg-(--clay-primary) hover:text-white"
+                      onClick={() => setExtractStatus('choosing')}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-(--ui-link) hover:underline"
                     >
-                      {preset.label}
+                      <Table2 className="h-3 w-3" aria-hidden="true" />
+                      Extract as data
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setExtractStatus('idle')}
-                    className="text-(--clay-text-muted) hover:underline"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : extractStatus === 'loading' ? (
-                <div className="px-1 text-xs text-(--clay-text-muted)">
-                  Extracting from the page…
-                </div>
-              ) : extractStatus === 'error' ? (
-                <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-(--clay-danger)">
-                  <span>{extractError}</span>
-                  <button
-                    type="button"
-                    onClick={() => setExtractStatus('idle')}
-                    className="hover:underline"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              ) : extractResult ? (
-                <div className="overflow-hidden rounded-(--clay-radius-md) bg-(--clay-surface) shadow-[var(--clay-shadow-out)]">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/5 px-3 py-2 dark:border-white/10">
-                    <span className="text-xs font-semibold text-(--clay-text)">
-                      {extractResult.presetLabel} — {extractResult.rows.length} row
-                      {extractResult.rows.length === 1 ? '' : 's'}
-                    </span>
-                    <div className="flex items-center gap-3 text-xs">
-                      {extractResult.rows.length > 0 ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={handleDownloadExtractCsv}
-                            className="font-medium text-(--ui-link) hover:underline"
-                          >
-                            Download CSV
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleDownloadExtractJson}
-                            className="font-medium text-(--ui-link) hover:underline"
-                          >
-                            Download JSON
-                          </button>
-                        </>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => setExtractStatus('idle')}
-                        className="text-(--clay-text-muted) hover:underline"
-                      >
-                        Close
-                      </button>
-                    </div>
                   </div>
-                  {extractResult.rows.length === 0 ? (
-                    <p className="px-3 py-4 text-xs text-(--clay-text-muted)">
-                      Nothing matching this category was found on the page.
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-black/5 text-(--clay-text-muted) dark:border-white/10">
-                            {extractResult.columns.map((col) => (
-                              <th key={col.key} className="px-3 py-2 font-medium">
-                                {col.label}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {extractResult.rows.map((row, i) => (
-                            <tr
-                              key={i}
-                              className="border-b border-black/5 last:border-0 dark:border-white/10"
+                ) : extractStatus === 'choosing' ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-md) bg-black/5 px-3 py-2 text-xs dark:bg-white/5">
+                    <span className="text-(--clay-text-muted)">What should I pull out?</span>
+                    {EXTRACTION_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleExtract(preset.id)}
+                        title={preset.description}
+                        className="rounded-full bg-(--clay-surface) px-2.5 py-1 font-medium text-(--ui-link) shadow-[var(--clay-shadow-out)] transition-colors hover:bg-(--clay-primary) hover:text-white"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setExtractStatus('idle')}
+                      className="text-(--clay-text-muted) hover:underline"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : extractStatus === 'loading' ? (
+                  <div className="px-1 text-xs text-(--clay-text-muted)">
+                    Extracting from the page…
+                  </div>
+                ) : extractStatus === 'error' ? (
+                  <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-(--clay-danger)">
+                    <span>{extractError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setExtractStatus('idle')}
+                      className="hover:underline"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ) : extractResult ? (
+                  <div className="overflow-hidden rounded-(--clay-radius-md) bg-(--clay-surface) shadow-[var(--clay-shadow-out)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/5 px-3 py-2 dark:border-white/10">
+                      <span className="text-xs font-semibold text-(--clay-text)">
+                        {extractResult.presetLabel} — {extractResult.rows.length} row
+                        {extractResult.rows.length === 1 ? '' : 's'}
+                      </span>
+                      <div className="flex items-center gap-3 text-xs">
+                        {extractResult.rows.length > 0 ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={handleDownloadExtractCsv}
+                              className="font-medium text-(--ui-link) hover:underline"
                             >
+                              Download CSV
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleDownloadExtractJson}
+                              className="font-medium text-(--ui-link) hover:underline"
+                            >
+                              Download JSON
+                            </button>
+                          </>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => setExtractStatus('idle')}
+                          className="text-(--clay-text-muted) hover:underline"
+                        >
+                          Close
+                        </button>
+                      </div>
+                    </div>
+                    {extractResult.rows.length === 0 ? (
+                      <p className="px-3 py-4 text-xs text-(--clay-text-muted)">
+                        Nothing matching this category was found on the page.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-black/5 text-(--clay-text-muted) dark:border-white/10">
                               {extractResult.columns.map((col) => (
-                                <td
-                                  key={col.key}
-                                  className="px-3 py-2 align-top text-(--clay-text)"
-                                >
-                                  {row[col.key] ?? ''}
-                                </td>
+                                <th key={col.key} className="px-3 py-2 font-medium">
+                                  {col.label}
+                                </th>
                               ))}
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              ) : null}
+                          </thead>
+                          <tbody>
+                            {extractResult.rows.map((row, i) => (
+                              <tr
+                                key={i}
+                                className="border-b border-black/5 last:border-0 dark:border-white/10"
+                              >
+                                {extractResult.columns.map((col) => (
+                                  <td
+                                    key={col.key}
+                                    className="px-3 py-2 align-top text-(--clay-text)"
+                                  >
+                                    {row[col.key] ?? ''}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
             </div>
           ) : (
             <div className="flex items-center gap-4 rounded-(--clay-radius-lg) bg-(--clay-surface) p-4 shadow-[var(--clay-shadow-out)]">
@@ -1027,7 +1029,7 @@ export default function ChatPage() {
                 }
               />
             ))}
-            <div ref={scrollAnchorRef} />
+            <div className="scroll-mb-32" ref={scrollAnchorRef} />
           </div>
 
           {askError ? (

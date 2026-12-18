@@ -1,21 +1,15 @@
 # ChatSite — Chat With Any Website
 
-**Paste a URL. Ask it questions. Get answers grounded in what's actually
-on the page — not a hallucination, not a guess.**
+[**Open ChatSite**](https://chatsite-ai-indol.vercel.app/)
+
+Paste a URL, ask a question, and follow the citations back to the source.
+Try a summary, a plain-language explanation, or a quiz. You can copy an
+answer with its sources and search your saved chats after signing in.
 
 [![CI](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-72%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
+[![Tests](https://img.shields.io/badge/tests-349%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
 [![Coverage](https://img.shields.io/badge/coverage-98%25-brightgreen)](docs/case-study.md#testing-philosophy)
 [![License](https://img.shields.io/badge/license-MIT-blue)](#)
-
-<!--
-  Screenshot placeholder — drop a real one in here:
-  1. Run the app locally (npm run dev), open localhost:3000
-  2. Paste a real URL, ask a question, let it stream an answer
-  3. Screenshot the chat screen (light or dark mode, your call)
-  4. Save it as docs/images/chat-screenshot.png and uncomment the line below
--->
-<!-- ![ChatSite in action](docs/images/chat-screenshot.png) -->
 
 **[Read the case study →](docs/case-study.md)** — the real story of
 building this: the decisions, a security bug found by an actual test
@@ -443,7 +437,7 @@ but nothing here is Vercel-specific at the code level.
    (`SENTRY_ORG`, `ADMIN_EMAIL`, etc.). Two need different values than
    local:
    - `AUTH_URL` → your real deployed URL (e.g.
-     `https://chatsite-ai.vercel.app`), not `http://localhost:3000`.
+     `https://chatsite-ai-indol.vercel.app`), not `http://localhost:3000`.
    - `DATABASE_URL` → still your Neon connection string; Neon works
      the same in production as local, no separate database needed
      unless you want to keep dev/prod data separate (optional, and a

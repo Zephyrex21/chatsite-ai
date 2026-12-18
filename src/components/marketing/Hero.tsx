@@ -1,22 +1,14 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ArrowUpRight, Link2 } from 'lucide-react';
+import { ArrowRight, Link2, ShieldCheck } from 'lucide-react';
 import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
-import { HeroIllustration } from './HeroIllustration';
+import { EXAMPLES, HeroIllustration } from './HeroIllustration';
 import { withUserGeminiKeyHeader } from '@/lib/user-gemini-key';
 import { withUserFirecrawlKeyHeader } from '@/lib/user-firecrawl-key';
-
-const EXAMPLES = [
-  {
-    label: 'MDN CSS Grid',
-    url: 'https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout',
-  },
-  { label: 'Example Domain', url: 'https://example.com' },
-];
 
 export function Hero() {
   const router = useRouter();
@@ -24,6 +16,30 @@ export function Hero() {
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  const [sample, setSample] = useState<(typeof EXAMPLES)[number]>(EXAMPLES[0]);
+
+  useEffect(() => {
+    function focusUrl(event: KeyboardEvent) {
+      if (
+        event.key !== '/' ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.defaultPrevented
+      )
+        return;
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input,textarea,[contenteditable]')
+      )
+        return;
+      event.preventDefault();
+      inputRef.current?.focus();
+    }
+    window.addEventListener('keydown', focusUrl);
+    return () => window.removeEventListener('keydown', focusUrl);
+  }, []);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -35,6 +51,12 @@ export function Hero() {
       return;
     }
 
+    const raw = url.trim();
+    const address = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : 'https://' + raw;
+    if (!URL.canParse(address) || !/^https?:\/\//i.test(address)) {
+      setError('Enter a public website address, like example.com.');
+      return;
+    }
     setIsLoading(true);
     try {
       const response = await fetch('/api/chat/session', {
@@ -42,7 +64,7 @@ export function Hero() {
         headers: withUserFirecrawlKeyHeader(
           withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
         ),
-        body: JSON.stringify({ url: url.trim() }),
+        body: JSON.stringify({ url: address }),
       });
       const data = await response.json().catch(() => null);
 
@@ -66,17 +88,13 @@ export function Hero() {
   return (
     <section className="landing-hero" aria-labelledby="hero-heading">
       <div className="marketing-wrap landing-hero-grid">
-        <div>
-          <p className="hero-kicker">
-            <span aria-hidden="true" /> URL-TO-CHAT WORKSPACE
-          </p>
+        <div className="hero-copy">
           <h1 id="hero-heading" className="hero-heading">
-            Chat with <br className="hidden xl:block" />
-            <span>any website.</span>
+            Chat with <span>any website.</span>
           </h1>
           <p className="hero-description">
-            Paste a link and ask a question. Get answers grounded in the page, with sources you can
-            check.
+            Turn a link into a conversation. Ask questions, compare pages, and check the sources
+            behind each answer.
           </p>
 
           <form onSubmit={handleSubmit} className="hero-form" aria-busy={isLoading}>
@@ -89,10 +107,11 @@ export function Hero() {
                 ref={inputRef}
                 label="Website URL"
                 hideLabel
-                type="url"
+                type="text"
+                aria-keyshortcuts="/"
                 inputMode="url"
                 autoComplete="url"
-                placeholder="Paste a website URL"
+                placeholder="Paste a link or type a URL"
                 value={url}
                 onChange={(event) => {
                   setUrl(event.target.value);
@@ -117,24 +136,25 @@ export function Hero() {
                 type="button"
                 disabled={isLoading}
                 onClick={() => {
+                  setSample(example);
                   setUrl(example.url);
                   setError(null);
                   inputRef.current?.focus();
                 }}
               >
                 {example.label}
-                <ArrowUpRight className="size-3" aria-hidden="true" />
               </button>
             ))}
           </div>
           <p className="hero-guest-note" aria-live="polite">
+            {!isLoading && <ShieldCheck size={15} aria-hidden="true" />}
             {isLoading
               ? 'Reading and indexing the page can take a moment.'
               : 'No account needed to start.'}
           </p>
         </div>
 
-        <HeroIllustration />
+        <HeroIllustration key={sample.url} example={sample} />
       </div>
     </section>
   );

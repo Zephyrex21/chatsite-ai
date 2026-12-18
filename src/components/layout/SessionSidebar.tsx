@@ -29,6 +29,11 @@ export function SessionSidebar({
   const router = useRouter();
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const filter = query.trim().toLowerCase();
+  const matches = sessions?.filter(({ site }) =>
+    [site.title, site.url].some((value) => value?.toLowerCase().includes(filter)),
+  );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -37,9 +42,15 @@ export function SessionSidebar({
 
     let cancelled = false;
     fetch('/api/chat/sessions')
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error('History request failed');
+        return res.json();
+      })
       .then((data) => {
-        if (!cancelled) setSessions(data.sessions ?? []);
+        if (!cancelled) {
+          setError(null);
+          setSessions(data.sessions ?? []);
+        }
       })
       .catch(() => {
         if (!cancelled) setError('Could not load your history.');
@@ -127,66 +138,81 @@ export function SessionSidebar({
             No conversations yet — paste a URL to start one.
           </p>
         ) : (
-          <ul className="space-y-1">
-            {sessions.map((session) => {
-              const isActive = pathname === `/chat/${session.id}`;
+          <>
+            <input
+              type="search"
+              aria-label="Search chat history"
+              placeholder="Search title or URL"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="mb-3 w-full rounded-xl border border-(--ui-line) bg-(--clay-surface) px-3 py-2.5 text-sm"
+            />
+            {matches?.length === 0 && (
+              <p role="status" className="text-sm text-(--clay-text-muted)">
+                No matching conversations.
+              </p>
+            )}
+            <ul className="space-y-1">
+              {matches?.map((session) => {
+                const isActive = pathname === `/chat/${session.id}`;
 
-              if (pendingDeleteId === session.id) {
+                if (pendingDeleteId === session.id) {
+                  return (
+                    <li key={session.id}>
+                      <div className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-sm) bg-(--clay-surface) px-3 py-2 text-xs shadow-[var(--clay-shadow-in)]">
+                        <span className="text-(--clay-text-muted)">Delete this chat?</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(session.id)}
+                          disabled={deletingId === session.id}
+                          className="font-semibold text-(--clay-danger) hover:underline disabled:opacity-60"
+                        >
+                          {deletingId === session.id ? 'Deleting…' : 'Delete'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingDeleteId(null)}
+                          className="text-(--clay-text-muted) hover:underline"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </li>
+                  );
+                }
+
                 return (
-                  <li key={session.id}>
-                    <div className="flex flex-wrap items-center gap-2 rounded-(--clay-radius-sm) bg-(--clay-surface) px-3 py-2 text-xs shadow-[var(--clay-shadow-in)]">
-                      <span className="text-(--clay-text-muted)">Delete this chat?</span>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(session.id)}
-                        disabled={deletingId === session.id}
-                        className="font-semibold text-(--clay-danger) hover:underline disabled:opacity-60"
-                      >
-                        {deletingId === session.id ? 'Deleting…' : 'Delete'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPendingDeleteId(null)}
-                        className="text-(--clay-text-muted) hover:underline"
-                      >
-                        Cancel
-                      </button>
-                    </div>
+                  <li key={session.id} className="relative">
+                    <Link
+                      href={`/chat/${session.id}`}
+                      onClick={onNavigate}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cx(
+                        'flex items-center gap-2 rounded-(--clay-radius-sm) py-2 pr-9 pl-3 text-sm transition-shadow',
+                        isActive
+                          ? 'bg-(--clay-surface) shadow-[var(--clay-shadow-in)]'
+                          : 'hover:bg-(--clay-surface)/60',
+                      )}
+                    >
+                      <MessageSquare
+                        className="h-4 w-4 shrink-0 text-(--clay-text-muted)"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{session.site.title ?? session.site.url}</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDeleteId(session.id)}
+                      aria-label="Delete this chat"
+                      className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1.5 text-(--clay-text-muted) opacity-50 transition-opacity hover:bg-black/5 hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                   </li>
                 );
-              }
-
-              return (
-                <li key={session.id} className="relative">
-                  <Link
-                    href={`/chat/${session.id}`}
-                    onClick={onNavigate}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={cx(
-                      'flex items-center gap-2 rounded-(--clay-radius-sm) py-2 pr-9 pl-3 text-sm transition-shadow',
-                      isActive
-                        ? 'bg-(--clay-surface) shadow-[var(--clay-shadow-in)]'
-                        : 'hover:bg-(--clay-surface)/60',
-                    )}
-                  >
-                    <MessageSquare
-                      className="h-4 w-4 shrink-0 text-(--clay-text-muted)"
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{session.site.title ?? session.site.url}</span>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setPendingDeleteId(session.id)}
-                    aria-label="Delete this chat"
-                    className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1.5 text-(--clay-text-muted) opacity-50 transition-opacity hover:bg-black/5 hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+              })}
+            </ul>
+          </>
         )}
       </div>
     </aside>

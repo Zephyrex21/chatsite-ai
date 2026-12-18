@@ -59,7 +59,7 @@ export function RecentChats() {
       whileInView="visible"
       viewport={{ once: true, margin: '-80px' }}
       variants={staggerChildren(!!reduced)}
-      className="relative z-10 mx-auto w-full max-w-3xl px-6 pb-4"
+      className="relative z-10 mx-auto w-full max-w-3xl px-6 py-10"
     >
       <motion.h2
         variants={fadeUp(!!reduced)}

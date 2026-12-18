@@ -19,7 +19,7 @@ export function Header({
   const router = useRouter();
 
   return (
-    <header className="sticky top-0 z-20 flex min-h-16 w-full items-center justify-between gap-2 border-b border-(--ui-line) bg-(--clay-bg) px-3 sm:px-6">
+    <header className="workspace-header sticky top-0 z-20 flex min-h-16 w-full items-center justify-between gap-2 border-b border-(--ui-line) bg-(--clay-bg) px-3 sm:px-6">
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         <Button
           variant="ghost"

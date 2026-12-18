@@ -47,7 +47,7 @@ export function Navbar() {
             <Button
               variant="secondary"
               onClick={() => signIn()}
-              className="shrink-0 whitespace-nowrap"
+              className="sign-in-button shrink-0"
             >
               Sign in
             </Button>

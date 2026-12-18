@@ -1,10 +1,28 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, List, Lightbulb, MessagesSquare } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { cx } from '@/lib/cx';
+
+const PROMPTS = [
+  {
+    icon: List,
+    label: 'Summarize',
+    question: 'Summarize this page in five concise bullet points.',
+  },
+  {
+    icon: Lightbulb,
+    label: 'Explain simply',
+    question: 'Explain the main idea in plain language, with an example.',
+  },
+  {
+    icon: MessagesSquare,
+    label: 'Quiz me',
+    question: 'Ask me one question about this page. Wait for my answer before giving feedback.',
+  },
+];
 
 interface ChatComposerProps {
   onSend: (message: string) => void;
@@ -12,6 +30,7 @@ interface ChatComposerProps {
 }
 
 export function ChatComposer({ onSend, disabled }: ChatComposerProps) {
+  const input = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState('');
 
   function handleSubmit(event: FormEvent) {
@@ -23,40 +42,60 @@ export function ChatComposer({ onSend, disabled }: ChatComposerProps) {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="flex w-full items-end gap-2 rounded-(--clay-radius-lg) border border-(--ui-line) bg-(--clay-surface) p-2 shadow-[var(--clay-shadow-out-sm)] focus-within:border-(--ui-focus)"
-    >
-      <label htmlFor="chat-composer-input" className="sr-only">
-        Ask a question about this page
-      </label>
-      <textarea
-        id="chat-composer-input"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        maxLength={4000}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            handleSubmit(e);
-          }
-        }}
-        placeholder="Ask a question about this page…"
-        rows={1}
-        disabled={disabled}
-        className={cx(
-          'max-h-40 min-h-10 min-w-0 flex-1 resize-none rounded-(--clay-radius-sm) bg-transparent px-3 py-2 text-base placeholder:text-(--clay-text-muted)',
-          'disabled:opacity-60',
-        )}
-      />
-      <Button
-        type="submit"
-        size="icon"
-        disabled={disabled || value.trim().length === 0}
-        aria-label="Send message"
+    <>
+      <div className="mb-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Quick prompts">
+        {PROMPTS.map(({ icon: Icon, label, question }) => (
+          <button
+            key={label}
+            type="button"
+            disabled={disabled || Boolean(value.trim())}
+            onClick={() => {
+              setValue(question);
+              input.current?.focus();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-(--ui-line) bg-(--clay-surface) px-2.5 py-2 text-xs font-medium text-(--clay-text-muted) hover:text-(--ui-link) disabled:opacity-50"
+          >
+            <Icon size={13} className="hidden sm:block" aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </div>
+      <form
+        onSubmit={handleSubmit}
+        className="flex w-full items-end gap-2 rounded-(--clay-radius-lg) border border-(--ui-line) bg-(--clay-surface) p-2 shadow-[var(--clay-shadow-out-sm)] focus-within:border-(--ui-focus)"
       >
-        <ArrowUp className="h-5 w-5" aria-hidden="true" />
-      </Button>
-    </form>
+        <label htmlFor="chat-composer-input" className="sr-only">
+          Ask a question about this page
+        </label>
+        <textarea
+          id="chat-composer-input"
+          ref={input}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          maxLength={4000}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              handleSubmit(e);
+            }
+          }}
+          placeholder="Ask a question about this page…"
+          rows={1}
+          disabled={disabled}
+          className={cx(
+            'max-h-40 min-h-10 min-w-0 flex-1 resize-none rounded-(--clay-radius-sm) bg-transparent px-3 py-2 text-base placeholder:text-(--clay-text-muted)',
+            'disabled:opacity-60',
+          )}
+        />
+        <Button
+          type="submit"
+          size="icon"
+          disabled={disabled || value.trim().length === 0}
+          aria-label="Send message"
+        >
+          <ArrowUp className="h-5 w-5" aria-hidden="true" />
+        </Button>
+      </form>
+    </>
   );
 }

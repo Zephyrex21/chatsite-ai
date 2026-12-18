@@ -1,4 +1,7 @@
-import { ScanText } from 'lucide-react';
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Check, Copy, ScanText } from 'lucide-react';
 import { cx } from '@/lib/cx';
 import { Markdown } from './Markdown';
 import type { CitationSource } from './CitationBadge';
@@ -11,12 +14,31 @@ export interface ChatBubbleProps {
 }
 
 export function ChatBubble({ role, content, isStreaming, sources }: ChatBubbleProps) {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  useEffect(() => {
+    if (copyState === 'idle') return;
+    const reset = window.setTimeout(() => setCopyState('idle'), 2500);
+    return () => window.clearTimeout(reset);
+  }, [copyState]);
+
+  async function copyAnswer() {
+    const references = sources?.map((source) => '[' + source.index + '] ' + source.siteUrl);
+    const text = references?.length ? content + '\n\n' + references.join('\n') : content;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+  }
+
   const isUser = role === 'user';
 
   return (
     <div
       className={cx(
-        'flex w-full min-w-0 gap-2.5 sm:gap-3',
+        'chat-message flex w-full min-w-0 gap-2.5 sm:gap-3',
         isUser ? 'justify-end' : 'justify-start',
       )}
     >
@@ -40,6 +62,23 @@ export function ChatBubble({ role, content, isStreaming, sources }: ChatBubblePr
           <span className="whitespace-pre-wrap">{content}</span>
         ) : (
           <Markdown content={content} sources={sources} />
+        )}
+        {!isUser && !isStreaming && content && (
+          <button
+            type="button"
+            onClick={copyAnswer}
+            aria-live="polite"
+            className="mt-3 flex items-center gap-1.5 text-xs font-medium text-(--clay-text-muted) hover:text-(--ui-link)"
+          >
+            {copyState === 'copied' ? <Check size={14} /> : <Copy size={14} />}
+            {copyState === 'copied'
+              ? 'Copied'
+              : copyState === 'failed'
+                ? 'Copy failed. Retry'
+                : sources?.length
+                  ? 'Copy with sources'
+                  : 'Copy answer'}
+          </button>
         )}
         {isStreaming ? (
           <span

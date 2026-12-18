@@ -114,7 +114,7 @@ export function ApiKeySettings() {
   }
 
   return (
-    <div className="relative">
+    <div className="relative" ref={panelRef}>
       <Button
         variant="ghost"
         size="icon"
@@ -136,7 +136,6 @@ export function ApiKeySettings() {
 
       {isOpen ? (
         <div
-          ref={panelRef}
           role="dialog"
           aria-label="Bring your own API keys"
           className={cx(
@@ -159,8 +158,8 @@ export function ApiKeySettings() {
           </div>
 
           <p className="mt-2 text-sm text-(--clay-text-muted)">
-            Optional, and independent of each other. Stored only in this browser, never sent to our
-            database — used directly from your device on each request.
+            Save either key in this browser. ChatSite sends it to the server when a request needs
+            that provider.
           </p>
 
           <div className="mt-4">

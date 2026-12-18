@@ -1,3 +1,4 @@
+import { CodeSnippet } from './CodeSnippet';
 import type { ReactNode } from 'react';
 import { cx } from '@/lib/cx';
 import { parseBlocks, type BlockNode, type InlineNode } from '@/lib/markdown/parse';
@@ -91,13 +92,7 @@ function Block({
     }
 
     case 'codeBlock':
-      return (
-        <pre className="answer-code">
-          {block.lang && <span>{block.lang}</span>}
-          <code>{block.value}</code>
-        </pre>
-      );
-
+      return <CodeSnippet language={block.lang} code={block.value} />;
     case 'list': {
       const ListTag = block.ordered ? 'ol' : 'ul';
       return (

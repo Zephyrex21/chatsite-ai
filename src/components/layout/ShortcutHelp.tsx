@@ -53,6 +53,7 @@ export function ShortcutHelp() {
         ['/', 'Focus the URL or question field'],
         ['Enter', 'Start a chat or send a question'],
         ['Shift + Enter', 'Add a line to your question'],
+        ['/sources', 'Open sources without sending a question'],
         ['/report', 'Write a sourced report'],
         ['/compare', 'Compare linked pages'],
         ['/explain', 'Explain the main idea'],

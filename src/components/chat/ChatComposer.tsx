@@ -29,9 +29,10 @@ interface ChatComposerProps {
   disabled?: boolean;
   onStop?: () => void;
   draftId?: string;
+  onSources?: () => void;
 }
 
-export function ChatComposer({ onSend, disabled, onStop, draftId }: ChatComposerProps) {
+export function ChatComposer({ onSend, disabled, onStop, draftId, onSources }: ChatComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState('');
 
@@ -78,6 +79,11 @@ export function ChatComposer({ onSend, disabled, onStop, draftId }: ChatComposer
     event.preventDefault();
     const trimmed = value.trim();
     if (!trimmed || disabled) return;
+    if (trimmed === '/sources' && onSources) {
+      change('');
+      onSources();
+      return;
+    }
     const commands: Record<string, string> = {
       '/summarize': PROMPTS[0]!.question,
       '/quiz': PROMPTS[2]!.question,
@@ -159,6 +165,11 @@ export function ChatComposer({ onSend, disabled, onStop, draftId }: ChatComposer
           </Button>
         )}
       </form>
+      {value.length >= 3500 && (
+        <p role="status" className="mt-1 text-right text-xs text-(--clay-text-muted)">
+          {4000 - value.length} {value.length === 3999 ? 'character' : 'characters'} remaining
+        </p>
+      )}
     </>
   );
 }

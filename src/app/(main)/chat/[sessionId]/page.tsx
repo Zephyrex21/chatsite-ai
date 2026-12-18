@@ -336,7 +336,10 @@ function Conversation({ sessionId }: { sessionId: string }) {
         setDeleteStatus('idle');
         return;
       }
-      router.push('/');
+      try {
+        sessionStorage.removeItem('chatsite:draft:' + sessionId);
+      } catch {}
+      router.replace('/');
     } catch {
       setAskError('Could not reach the server. Check your connection.');
       setDeleteStatus('idle');
@@ -786,6 +789,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
               )}
               <ChatComposer
                 draftId={sessionId}
+                onSources={() => sourcesPanel.current?.showModal()}
                 onSend={handleSend}
                 disabled={isAsking || !session}
                 onStop={isAsking ? () => activeRequest.current?.abort() : undefined}

@@ -18,6 +18,16 @@ interface SessionSummary {
   updatedAt: string;
 }
 
+function dayGroup(timestamp: string) {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return 'Earlier';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  date.setHours(0, 0, 0, 0);
+  const age = Math.round((today.getTime() - date.getTime()) / 86400000);
+  return age <= 0 ? 'Today' : age === 1 ? 'Yesterday' : age < 7 ? 'Past week' : 'Earlier';
+}
+
 export function SessionSidebar({
   onNavigate,
   onClose,
@@ -40,6 +50,7 @@ export function SessionSidebar({
     [site.title, site.url].some((value) => value?.toLowerCase().includes(filter)),
   );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -102,15 +113,21 @@ export function SessionSidebar({
    * state the user wants is identical either way.
    */
   async function handleDelete(id: string) {
+    setDeleteError(false);
     setDeletingId(id);
     try {
       const response = await fetch(`/api/chat/session/${id}`, { method: 'DELETE' });
       if (response.ok || response.status === 404) {
+        try {
+          sessionStorage.removeItem('chatsite:draft:' + id);
+        } catch {}
         setSessions((prev) => (prev ? prev.filter((s) => s.id !== id) : prev));
         if (pathname === `/chat/${id}`) {
-          router.push('/');
+          router.replace('/');
         }
-      }
+      } else setDeleteError(true);
+    } catch {
+      setDeleteError(true);
     } finally {
       setDeletingId(null);
       setPendingDeleteId(null);
@@ -162,7 +179,6 @@ export function SessionSidebar({
             <button
               onClick={() => {
                 setError(null);
-                setQuery('');
                 setReload((n) => n + 1);
               }}
             >
@@ -193,8 +209,16 @@ export function SessionSidebar({
                 No matching conversations.
               </p>
             )}
+            {deleteError && (
+              <p role="alert" className="my-2 text-sm text-(--clay-danger)">
+                Couldn’t delete this chat. Try again.
+              </p>
+            )}
             <ul className="space-y-1">
-              {matches?.map((session) => {
+              {matches?.map((session, index) => {
+                const group = dayGroup(session.updatedAt);
+                const heading = index === 0 || group !== dayGroup(matches[index - 1]!.updatedAt);
+
                 const isActive = pathname === `/chat/${session.id}`;
 
                 if (pendingDeleteId === session.id) {
@@ -223,32 +247,39 @@ export function SessionSidebar({
                 }
 
                 return (
-                  <li key={session.id} className="relative">
-                    <Link
-                      href={`/chat/${session.id}`}
-                      onClick={onNavigate}
-                      aria-current={isActive ? 'page' : undefined}
-                      className={cx(
-                        'flex items-center gap-2 rounded-(--clay-radius-sm) py-2 pr-9 pl-3 text-sm transition-shadow',
-                        isActive
-                          ? 'bg-(--clay-surface) shadow-[var(--clay-shadow-in)]'
-                          : 'hover:bg-(--clay-surface)/60',
-                      )}
-                    >
-                      <MessageSquare
-                        className="h-4 w-4 shrink-0 text-(--clay-text-muted)"
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{session.site.title ?? session.site.url}</span>
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => setPendingDeleteId(session.id)}
-                      aria-label="Delete this chat"
-                      className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1.5 text-(--clay-text-muted) opacity-50 transition-opacity hover:bg-black/5 hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                  <li key={session.id}>
+                    {heading && (
+                      <h3 className="px-2 pt-3 pb-1 text-xs font-semibold text-(--clay-text-muted)">
+                        {group}
+                      </h3>
+                    )}
+                    <div className="relative">
+                      <Link
+                        href={`/chat/${session.id}`}
+                        onClick={onNavigate}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={cx(
+                          'flex items-center gap-2 rounded-(--clay-radius-sm) py-2 pr-9 pl-3 text-sm transition-shadow',
+                          isActive
+                            ? 'bg-(--clay-surface) shadow-[var(--clay-shadow-in)]'
+                            : 'hover:bg-(--clay-surface)/60',
+                        )}
+                      >
+                        <MessageSquare
+                          className="h-4 w-4 shrink-0 text-(--clay-text-muted)"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{session.site.title ?? session.site.url}</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteId(session.id)}
+                        aria-label="Delete this chat"
+                        className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1.5 text-(--clay-text-muted) opacity-50 transition-opacity hover:bg-black/5 hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </li>
                 );
               })}

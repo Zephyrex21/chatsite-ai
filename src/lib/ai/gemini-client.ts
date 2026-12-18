@@ -9,21 +9,10 @@ import {
 } from './types';
 import { buildSuggestedQuestionsPrompt, buildExtractionPrompt } from './prompt';
 
-/**
- * Model choice, explained: the Gemini 3.x family has iterated fast (several
- * preview models shipped and were deprecated within weeks of each other).
- * Gemini 3.5 Flash is now the GA, most-capable Flash model, so it's the
- * primary call; Gemini 2.5 Flash — older, but proven stable over a long GA
- * window — is the fallback if the primary is ever unavailable. (Gemini 3.6
- * Flash has since reached GA too, cheaper than 3.5 Flash, but it's only
- * been out a few weeks as of this writing — not worth taking on as the
- * fallback path yet given how quickly this family has churned; worth
- * revisiting once it's had more time in production elsewhere.) Swapping
- * either is a one-line change here — nothing else in the codebase
- * references model names directly.
- */
 const PRIMARY_MODEL = 'gemini-3.5-flash';
-const FALLBACK_MODEL = 'gemini-2.5-flash';
+const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+const FIRST_TEXT_TIMEOUT_MS = 15_000;
+const STREAM_IDLE_TIMEOUT_MS = 30_000;
 
 /**
  * gemini-embedding-001 — the current stable, GA text embedding model.
@@ -69,6 +58,7 @@ export class GeminiClient implements AiClient {
     try {
       const response = await this.ai.models.generateContent({
         model: PRIMARY_MODEL,
+        config: { httpOptions: { timeout: 8000 } },
         contents: [{ role: 'user', parts: [{ text: buildSuggestedQuestionsPrompt(params) }] }],
       });
 
@@ -96,7 +86,11 @@ export class GeminiClient implements AiClient {
       const response = await this.ai.models.embedContent({
         model: EMBEDDING_MODEL,
         contents: params.texts,
-        config: { taskType: params.taskType, outputDimensionality: EMBEDDING_DIMENSIONS },
+        config: {
+          taskType: params.taskType,
+          outputDimensionality: EMBEDDING_DIMENSIONS,
+          httpOptions: { timeout: params.taskType === 'RETRIEVAL_QUERY' ? 5000 : 15000 },
+        },
       });
 
       const embeddings = response.embeddings;
@@ -182,38 +176,37 @@ export class GeminiClient implements AiClient {
 
     const contents = buildContents(params);
 
-    let stream: AsyncGenerator<{ text?: string }>;
-    try {
-      stream = await this.ai.models.generateContentStream({
-        model: PRIMARY_MODEL,
-        contents,
-        config: { systemInstruction: params.systemInstruction },
-      });
-    } catch (primaryErr) {
+    // Opening the connection is not enough. Wait for actual text before
+    // committing to a model, and never replay an answer already in progress.
+    for (const model of [PRIMARY_MODEL, FALLBACK_MODEL]) {
+      const controller = new AbortController();
+      let started = false;
+      let timeout = setTimeout(() => controller.abort(), FIRST_TEXT_TIMEOUT_MS);
       try {
-        stream = await this.ai.models.generateContentStream({
-          model: FALLBACK_MODEL,
+        const stream = await this.ai.models.generateContentStream({
+          model,
           contents,
-          config: { systemInstruction: params.systemInstruction },
+          config: { systemInstruction: params.systemInstruction, abortSignal: controller.signal },
         });
-      } catch (fallbackErr) {
-        throw new AiError(
-          `Both Gemini models (${PRIMARY_MODEL}, ${FALLBACK_MODEL}) failed to start a response.`,
-          fallbackErr ?? primaryErr,
-        );
+        for await (const chunk of stream) {
+          const text = chunk.text;
+          if (!text) continue;
+          started = true;
+          clearTimeout(timeout);
+          timeout = setTimeout(() => controller.abort(), STREAM_IDLE_TIMEOUT_MS);
+          yield text;
+        }
+        if (started && !controller.signal.aborted) return;
+        throw new Error('No complete response received.');
+      } catch (err) {
+        if (started) throw new AiError('The Gemini response was interrupted mid-stream.', err);
+        if (model === FALLBACK_MODEL) {
+          throw new AiError('The AI service could not start an answer. Please try again.', err);
+        }
+      } finally {
+        clearTimeout(timeout);
+        controller.abort();
       }
-    }
-
-    try {
-      for await (const chunk of stream) {
-        if (chunk.text) yield chunk.text;
-      }
-    } catch (streamErr) {
-      // Once streaming has begun and content may already be visible to the
-      // user, we deliberately do NOT silently retry with the fallback model
-      // — that risks duplicating or contradicting content already shown.
-      // The caller decides how to end the response gracefully instead.
-      throw new AiError('The Gemini response was interrupted mid-stream.', streamErr);
     }
   }
 }

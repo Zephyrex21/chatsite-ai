@@ -7,7 +7,7 @@ Try a summary, a plain-language explanation, or a quiz. You can copy an
 answer with its sources and search your saved chats after signing in.
 
 [![CI](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-349%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
+[![Tests](https://img.shields.io/badge/tests-352%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
 [![Coverage](https://img.shields.io/badge/coverage-98%25-brightgreen)](docs/case-study.md#testing-philosophy)
 [![License](https://img.shields.io/badge/license-MIT-blue)](#)
 

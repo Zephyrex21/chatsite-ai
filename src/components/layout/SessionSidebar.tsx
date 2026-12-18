@@ -5,13 +5,15 @@ import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSession, signIn } from 'next-auth/react';
-import { MessageSquare, Plus, Trash2, X } from 'lucide-react';
+import { MessageSquare, Plus, Trash2, X, Pin, PinOff, Pencil, Ellipsis } from 'lucide-react';
 import { Brand } from './Brand';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { cx } from '@/lib/cx';
 
 interface SessionSummary {
+  name?: string;
+  pinned?: boolean;
   id: string;
   site: { url: string; title: string | null };
   messageCount: number;
@@ -46,9 +48,37 @@ export function SessionSidebar({
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   const filter = query.trim().toLowerCase();
-  const matches = sessions?.filter(({ site }) =>
-    [site.title, site.url].some((value) => value?.toLowerCase().includes(filter)),
+  const matches = sessions?.filter(({ site, name }) =>
+    [name, site.title, site.url].some((value) => value?.toLowerCase().includes(filter)),
   );
+  const [options, setOptions] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  function changeOptions(id: string | null) {
+    setOptions(id);
+    setEditing(false);
+    setSaveError(false);
+  }
+  async function savePreference(id: string, change: { name: string } | { pinned: boolean }) {
+    if (saving) return;
+    setSaving(true);
+    setSaveError(false);
+    try {
+      const result = await fetch('/api/chat/sessions', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...change }),
+      });
+      if (!result.ok) throw Error();
+      changeOptions(null);
+      setReload((n) => n + 1);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -216,8 +246,13 @@ export function SessionSidebar({
             )}
             <ul className="space-y-1">
               {matches?.map((session, index) => {
-                const group = dayGroup(session.updatedAt);
-                const heading = index === 0 || group !== dayGroup(matches[index - 1]!.updatedAt);
+                const group = session.pinned ? 'Pinned' : dayGroup(session.updatedAt);
+                const heading =
+                  index === 0 ||
+                  group !==
+                    (matches[index - 1]!.pinned
+                      ? 'Pinned'
+                      : dayGroup(matches[index - 1]!.updatedAt));
 
                 const isActive = pathname === `/chat/${session.id}`;
 
@@ -246,6 +281,7 @@ export function SessionSidebar({
                   );
                 }
 
+                const Icon = session.pinned ? Pin : MessageSquare;
                 return (
                   <li key={session.id}>
                     {heading && (
@@ -259,27 +295,113 @@ export function SessionSidebar({
                         onClick={onNavigate}
                         aria-current={isActive ? 'page' : undefined}
                         className={cx(
-                          'flex items-center gap-2 rounded-(--clay-radius-sm) py-2 pr-9 pl-3 text-sm transition-shadow',
+                          'flex items-center gap-2 rounded-(--clay-radius-sm) py-3 pr-20 pl-2 text-sm transition-shadow',
                           isActive
                             ? 'bg-(--clay-surface) shadow-[var(--clay-shadow-in)]'
                             : 'hover:bg-(--clay-surface)/60',
                         )}
                       >
-                        <MessageSquare
+                        <Icon
                           className="h-4 w-4 shrink-0 text-(--clay-text-muted)"
                           aria-hidden="true"
                         />
-                        <span className="truncate">{session.site.title ?? session.site.url}</span>
+                        <span className="truncate">
+                          {session.name ?? session.site.title ?? session.site.url}
+                        </span>
                       </Link>
                       <button
                         type="button"
-                        onClick={() => setPendingDeleteId(session.id)}
+                        aria-expanded={options === session.id}
+                        aria-label="Chat options"
+                        className="absolute top-1/2 right-10 -translate-y-1/2 rounded-xl p-2.5 hover:bg-(--ui-field)"
+                        onClick={() => changeOptions(options === session.id ? null : session.id)}
+                      >
+                        <Ellipsis size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          changeOptions(null);
+                          setPendingDeleteId(session.id);
+                        }}
                         aria-label="Delete this chat"
-                        className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1.5 text-(--clay-text-muted) opacity-50 transition-opacity hover:bg-black/5 hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
+                        className="absolute top-1/2 right-0 -translate-y-1/2 rounded-full p-2.5 text-(--clay-text-muted) opacity-50 transition-opacity hover:bg-black/5 hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-white/10"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
+                    {options === session.id && (
+                      <div
+                        className="rounded-xl border border-(--ui-line) bg-(--clay-surface) p-2 text-xs"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            changeOptions(null);
+                          }
+                        }}
+                      >
+                        {editing ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void savePreference(session.id, {
+                                name: String(
+                                  new FormData(e.currentTarget).get('title') ?? '',
+                                ).trim(),
+                              });
+                            }}
+                          >
+                            <input
+                              name="title"
+                              maxLength={80}
+                              aria-label="Chat name"
+                              defaultValue={session.name ?? session.site.title?.slice(0, 80) ?? ''}
+                              placeholder="Use original title"
+                              className="w-full rounded-lg border border-(--ui-line) p-2 text-base"
+                            />
+                            <div className="flex justify-between">
+                              <button
+                                className="p-2"
+                                type="button"
+                                onClick={() => changeOptions(null)}
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                disabled={saving}
+                                className="p-2 font-bold text-(--ui-link)"
+                                type="submit"
+                              >
+                                Save name
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div className="flex flex-wrap justify-around">
+                            <button
+                              disabled={saving}
+                              type="button"
+                              className="turn-action"
+                              onClick={() =>
+                                savePreference(session.id, { pinned: !session.pinned })
+                              }
+                            >
+                              {session.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                              {session.pinned ? 'Unpin' : 'Pin'}
+                            </button>
+                            <button
+                              className="turn-action"
+                              type="button"
+                              onClick={() => setEditing(true)}
+                            >
+                              <Pencil size={14} />
+                              Rename
+                            </button>
+                          </div>
+                        )}
+                        {saveError && <p role="alert">Couldn’t save. Try again.</p>}
+                      </div>
+                    )}
                   </li>
                 );
               })}

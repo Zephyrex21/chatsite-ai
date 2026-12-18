@@ -51,6 +51,9 @@ export function ShortcutHelp() {
       </div>
       {[
         ['/', 'Focus the URL or question field'],
+        ['R', 'Toggle website Reader'],
+        ['S', 'View conversation sources'],
+        ['F', 'Find messages in this chat'],
         ['Enter', 'Start a chat or send a question'],
         ['Shift + Enter', 'Add a line to your question'],
         ['/sources', 'Open sources without sending a question'],

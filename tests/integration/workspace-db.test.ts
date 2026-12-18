@@ -92,4 +92,28 @@ describe.skipIf(
     await chats.addMessage(session.id, 'user', 'Next');
     await expect(chats.replaceLastAnswer(session.id, id, 'Full', 'Wrong', [])).rejects.toThrow();
   });
+
+  it('orders pins across page boundaries, searches custom titles and isolates accounts', async () => {
+    const owner = await prisma.user.create({
+      data: { email: crypto.randomUUID() + '@example.com' },
+    });
+    const site = await sites.upsert(page());
+    const first = await chats.create(site.id, owner.id),
+      second = await chats.create(site.id, owner.id);
+    const guest = await chats.create(site.id);
+    const preferences = {
+      pins: new Set([first.id, guest.id]),
+      names: new Map([
+        [first.id, 'Lunar lab'],
+        [guest.id, 'Lunar guest'],
+      ]),
+    };
+    const pinned = await chats.summaries(owner.id, 1, null, '', preferences);
+    expect(pinned.sessions[0]).toMatchObject({ id: first.id, pinned: true, name: 'Lunar lab' });
+    const more = await chats.summaries(owner.id, 1, pinned.nextCursor ?? null, '', preferences);
+    expect(more.sessions.map((x) => x.id)).toEqual([second.id]);
+    expect(
+      (await chats.summaries(owner.id, 10, null, 'LUNAR', preferences)).sessions.map((x) => x.id),
+    ).toEqual([first.id]);
+  });
 });

@@ -6,7 +6,9 @@ export function SourcesPanel({
   ref,
   pages,
   messages,
+  openExcerpt,
 }: {
+  openExcerpt: (source: CitationSource) => void;
   ref: RefObject<HTMLDialogElement | null>;
   pages: { url: string; title: string | null }[];
   messages: { sources?: CitationSource[] }[];
@@ -56,6 +58,15 @@ export function SourcesPanel({
                 <details key={s.chunkIndex}>
                   <summary>Excerpt {s.chunkIndex + 1}</summary>
                   <blockquote>{s.snippet}</blockquote>
+                  <button
+                    className="workspace-action mt-2"
+                    onClick={() => {
+                      ref.current?.close();
+                      openExcerpt(s);
+                    }}
+                  >
+                    Show in Reader
+                  </button>
                 </details>
               ))}
           </section>

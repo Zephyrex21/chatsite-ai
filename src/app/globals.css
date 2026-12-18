@@ -1348,3 +1348,26 @@ kbd {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 }
+::highlight(reader-match) {
+  background: #ffe494;
+  color: #192030;
+}
+@media (max-width: 767px) {
+  .conversation .workspace-action,
+  .reader .workspace-action,
+  .sources-panel .workspace-action {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .reader input,
+  .reader select,
+  .conversation input[type='search'] {
+    font-size: 16px;
+  }
+  .reader {
+    overscroll-behavior: contain;
+  }
+  body:has(.reader) {
+    overflow: hidden;
+  }
+}

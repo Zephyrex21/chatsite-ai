@@ -1,3 +1,4 @@
+import { clearPreferences } from '@/lib/repositories/history-preferences';
 import { starterQuestions } from '@/lib/starter-questions';
 import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { NextResponse } from 'next/server';
@@ -115,6 +116,8 @@ export async function DELETE(
 
   try {
     await chatService.deleteSession(sessionId, userId);
+    if (userId)
+      await clearPreferences(userId, sessionId).catch(() => logger.warn('history.cleanup_failed'));
     logger.info('chat_session.deleted', { sessionId });
     return new NextResponse(null, { status: 204 });
   } catch (err) {

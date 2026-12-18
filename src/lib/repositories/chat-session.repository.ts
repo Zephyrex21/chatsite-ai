@@ -99,35 +99,57 @@ export class PrismaChatSessionRepository implements ChatSessionRepository {
     return row;
   }
 
-  async summaries(userId: string, limit: number, cursor: string | null, query: string) {
-    const rows = await prisma.chatSession.findMany({
-      where: {
-        userId,
-        ...(query
-          ? {
-              site: {
+  async summaries(
+    userId: string,
+    limit: number,
+    cursor: string | null,
+    query: string,
+    preferences?: { pins: Set<string>; names: Map<string, string> },
+  ) {
+    const pins = preferences?.pins ?? new Set<string>();
+    const names = preferences?.names ?? new Map<string, string>();
+    const titleMatches = query
+      ? [...names]
+          .filter(([, name]) => name.toLowerCase().includes(query.toLowerCase()))
+          .map(([id]) => id)
+      : [];
+    const page = (pinned: boolean, count: number, after: string | null) =>
+      prisma.chatSession.findMany({
+        where: {
+          userId,
+          ...(pins.size ? { id: pinned ? { in: [...pins] } : { notIn: [...pins] } } : {}),
+          ...(query
+            ? {
                 OR: [
-                  { title: { contains: query, mode: 'insensitive' as const } },
-                  { url: { contains: query, mode: 'insensitive' as const } },
+                  { id: { in: titleMatches } },
+                  { site: { title: { contains: query, mode: 'insensitive' as const } } },
+                  { site: { url: { contains: query, mode: 'insensitive' as const } } },
                 ],
-              },
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-        updatedAt: true,
-        site: { select: { url: true, title: true } },
-        _count: { select: { messages: true } },
-      },
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-      take: limit + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-    });
+              }
+            : {}),
+        },
+        select: {
+          id: true,
+          updatedAt: true,
+          site: { select: { url: true, title: true } },
+          _count: { select: { messages: true } },
+        },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: count,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      });
+    // A cursor in the pinned section continues into ordinary history only once.
+    const readingPins = pins.size > 0 && (!cursor || pins.has(cursor));
+    const rows = readingPins ? await page(true, limit + 1, cursor) : [];
+    if (rows.length <= limit)
+      rows.push(...(await page(false, limit + 1 - rows.length, readingPins ? null : cursor)));
     return {
-      sessions: rows
-        .slice(0, limit)
-        .map(({ _count, ...row }) => ({ ...row, messageCount: _count.messages })),
+      sessions: rows.slice(0, limit).map(({ _count, ...row }) => ({
+        ...row,
+        pinned: pins.has(row.id),
+        name: names.get(row.id),
+        messageCount: _count.messages,
+      })),
       nextCursor: rows.length > limit ? rows[limit - 1]?.id : null,
     };
   }

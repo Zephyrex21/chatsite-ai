@@ -9,6 +9,7 @@ import { fadeUp, staggerChildren } from '@/lib/motion';
 
 interface SessionSummary {
   id: string;
+  name?: string;
   site: { url: string; title: string | null };
   messageCount: number;
   updatedAt: string;
@@ -79,7 +80,7 @@ export function RecentChats() {
                 aria-hidden="true"
               />
               <span className="flex-1 truncate text-sm text-(--clay-text)">
-                {session.site.title ?? session.site.url}
+                {session.name ?? session.site.title ?? session.site.url}
               </span>
               <ArrowRight
                 className="h-4 w-4 shrink-0 text-(--clay-text-muted) transition-transform group-hover:translate-x-0.5"

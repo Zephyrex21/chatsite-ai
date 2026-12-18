@@ -89,6 +89,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
   const [askError, setAskError] = useState<string | null>(null);
   const [showTools, setShowTools] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [excerpt, setExcerpt] = useState<CitationSource | null>(null);
   const [reader, setReader] = useState(false);
   const [search, setSearch] = useState(false);
   const [find, setFind] = useState('');
@@ -102,6 +103,54 @@ function Conversation({ sessionId }: { sessionId: string }) {
   const [retryQuestion, setRetryQuestion] = useState<string | null>(null);
   const [jump, setJump] = useState(false);
   const sourcesPanel = useRef<HTMLDialogElement>(null);
+  const findBox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (search) findBox.current?.focus();
+  }, [search]);
+  useEffect(() => {
+    function navigate(e: KeyboardEvent) {
+      if (
+        !session ||
+        e.repeat ||
+        e.isComposing ||
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        document.querySelector('dialog[open]')
+      )
+        return;
+      if (e.key === 'Escape' && search && !reader) {
+        setSearch(false);
+        setFind('');
+        return;
+      }
+      if (
+        e.target instanceof Element &&
+        e.target.closest('input,textarea,select,[contenteditable]')
+      )
+        return;
+      if (reader && window.innerWidth < 1100) return;
+      if (e.key === 'r') {
+        e.preventDefault();
+        setExcerpt(null);
+        setReader((v) => !v);
+      }
+      if (e.key === 's') {
+        e.preventDefault();
+        sourcesPanel.current?.showModal();
+      }
+      if (e.key === 'f') {
+        e.preventDefault();
+        setFind('');
+        setSearch((v) => !v);
+      }
+    }
+    window.addEventListener('keydown', navigate);
+    return () => window.removeEventListener('keydown', navigate);
+  }, [reader, session, search]);
+
   const addPages = useCallback(
     (pages: AdditionalSource[]) =>
       setSession((prev) =>
@@ -435,6 +484,8 @@ function Conversation({ sessionId }: { sessionId: string }) {
       <div className="flex min-w-0 flex-1">
         {reader && session && (
           <Reader
+            key={excerpt ? excerpt.siteUrl + ':' + excerpt.chunkIndex : 'reading'}
+            excerpt={excerpt}
             sessionId={sessionId}
             pages={[session.site, ...session.additionalSources]}
             close={() => setReader(false)}
@@ -465,7 +516,10 @@ function Conversation({ sessionId }: { sessionId: string }) {
                     aria-label="Website reader"
                     title="Website reader"
                     aria-expanded={reader}
-                    onClick={() => setReader((v) => !v)}
+                    onClick={() => {
+                      setExcerpt(null);
+                      setReader((v) => !v);
+                    }}
                   >
                     <BookOpen size={16} />
                   </button>
@@ -501,6 +555,10 @@ function Conversation({ sessionId }: { sessionId: string }) {
                     <SlidersHorizontal size={15} /> Tools
                   </button>
                   <SourcesPanel
+                    openExcerpt={(source) => {
+                      setExcerpt(source);
+                      setReader(true);
+                    }}
                     ref={sourcesPanel}
                     pages={[session.site, ...session.additionalSources]}
                     messages={messages}
@@ -702,6 +760,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
                   <input
                     className="w-full p-2"
                     type="search"
+                    ref={findBox}
                     aria-label="Search messages"
                     placeholder="Search messages…"
                     value={find}

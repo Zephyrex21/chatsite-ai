@@ -8,6 +8,14 @@ answer with its sources and search your saved chats after signing in.
 
 ## 3.0 workspace
 
+Signed-in users can open **Chat options** in history to pin, unpin or rename
+a chat. Save an empty name to restore the original title. Redis stores names
+and pins per account. They stay out of the public conversation.
+
+Outside text fields, press **R** for Reader, **F** to find messages or **S**
+for Sources. Expand a cited excerpt and choose **Show in Reader** to locate
+the text. If the current page no longer matches, Reader reports the change.
+
 Use **Reader** to search a linked page, select an excerpt and bring it into
 the question box. **Find** filters messages in the open conversation. You can edit
 the latest question as a new turn or regenerate the latest answer in place.
@@ -22,7 +30,7 @@ until cleared or saved again. Read the [privacy notes](https://chatsite-ai-indol
 before using shared devices.
 
 [![CI](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-373%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
+[![Tests](https://img.shields.io/badge/tests-374%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
 [![Coverage](https://img.shields.io/badge/line%20coverage-91.95%25-brightgreen)](docs/case-study.md#testing-philosophy)
 [![License](https://img.shields.io/badge/license-MIT-blue)](#)
 

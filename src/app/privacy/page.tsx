@@ -25,9 +25,10 @@ export default function Privacy() {
         date.
       </p>
       <p>
-        A shared link includes future messages. Choose Revoke link to disable it. Revocation cannot
-        recall copies already downloaded. Deleting a chat can leave cached public page text until
-        cleanup.
+        Signed-in users’ chat names and pins are stored in Redis for account history across devices.
+        These labels are excluded from shared links. A shared link includes future messages. Choose
+        Revoke link to disable it. Revocation cannot recall copies already downloaded. Deleting a
+        chat can leave cached public page text until cleanup.
       </p>
       <h2 className="text-xl font-bold">Browser storage</h2>
       <p>

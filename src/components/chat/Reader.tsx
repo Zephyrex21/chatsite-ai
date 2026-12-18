@@ -8,13 +8,22 @@ export default function Reader({
   pages,
   close,
   ask,
+  excerpt,
 }: {
   sessionId: string;
   pages: Page[];
   close: () => void;
   ask: (value: string) => void;
+  excerpt: { siteUrl: string; snippet: string } | null;
 }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() =>
+    Math.max(
+      0,
+      pages.findIndex((p) => p.url === excerpt?.siteUrl),
+    ),
+  );
+  const [focusExcerpt, setFocusExcerpt] = useState(!!excerpt);
+  const mark = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState('');
   const [text, setText] = useState<string | null>(null);
@@ -48,10 +57,42 @@ export default function Reader({
       });
     return () => abort.abort();
   }, [sessionId, site.url, reload]);
+  useEffect(() => {
+    if (focusExcerpt && text) mark.current?.scrollIntoView({ block: 'center' });
+  }, [focusExcerpt, text]);
+  const flat = focusExcerpt && text ? text.replace(/\s+/g, ' ') : '';
+  const needle = excerpt?.snippet.replace(/\s+/g, ' ').trim() ?? '';
+  const match = needle ? flat.indexOf(needle) : -1;
   const filter = query.trim().toLowerCase();
   const paragraphs = filter
     ? text?.split(/\n\s*\n/).filter((p) => p.toLowerCase().includes(filter))
     : undefined;
+  useEffect(() => {
+    const root = body.current;
+    if (!root || !filter || !text || !CSS.highlights || typeof Highlight === 'undefined') return;
+    const ranges: Range[] = [];
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n && ranges.length < 500; n = walk.nextNode()) {
+      const value = n.textContent ?? '';
+      const lower = value.toLowerCase();
+      if (value.length !== lower.length) continue;
+      for (
+        let offset = lower.indexOf(filter);
+        offset >= 0 && ranges.length < 500;
+        offset = lower.indexOf(filter, offset + filter.length)
+      ) {
+        const r = new Range();
+        r.setStart(n, offset);
+        r.setEnd(n, offset + filter.length);
+        ranges.push(r);
+      }
+    }
+    CSS.highlights.set('reader-match', new Highlight(...ranges));
+    root.scrollTop = 0;
+    return () => {
+      CSS.highlights.delete('reader-match');
+    };
+  }, [text, filter]);
   return (
     <aside className="reader" aria-label="Website reader">
       <div className="flex items-center gap-2">
@@ -74,6 +115,7 @@ export default function Reader({
         aria-label="Page to read"
         value={index}
         onChange={(e) => {
+          setFocusExcerpt(false);
           setText(null);
           setQuery('');
           setSelection('');
@@ -95,11 +137,20 @@ export default function Reader({
           placeholder="Find passages"
           value={query}
           onChange={(e) => {
+            setFocusExcerpt(false);
             setQuery(e.target.value);
             setSelection('');
           }}
         />
       </label>
+      {focusExcerpt && text && (
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span>{match < 0 ? 'This passage has changed or is unavailable.' : 'Cited passage'}</span>
+          <button className="workspace-action" onClick={() => setFocusExcerpt(false)}>
+            Full page
+          </button>
+        </div>
+      )}
       <div
         ref={body}
         className="min-h-0 flex-1 overflow-y-auto text-sm leading-7 wrap-anywhere"
@@ -124,6 +175,14 @@ export default function Reader({
           >
             Retry loading page
           </button>
+        ) : focusExcerpt && match >= 0 ? (
+          <div>
+            <Markdown content={flat.slice(0, match).slice(-420)} />
+            <mark className="block rounded-lg bg-amber-200 p-3 text-slate-950" ref={mark}>
+              {flat.slice(match, match + needle.length)}
+            </mark>
+            <Markdown content={flat.slice(match + needle.length, match + needle.length + 420)} />
+          </div>
         ) : paragraphs?.length === 0 ? (
           <p>No passages match.</p>
         ) : (

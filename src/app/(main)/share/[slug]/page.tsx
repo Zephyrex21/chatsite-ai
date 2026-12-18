@@ -7,7 +7,6 @@ import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { ChatBubble } from '@/components/chat/ChatBubble';
 import type { CitationSource } from '@/components/chat/CitationBadge';
 import { CitationPanelProvider } from '@/components/chat/CitationPanel';
-import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 
 interface Message {
@@ -47,10 +46,11 @@ export default function SharedChatPage() {
 
   return (
     <CitationPanelProvider>
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pb-8 sm:px-6">
-        <p className="mt-4 text-center text-sm text-(--clay-text-muted)">
-          A shared, read-only conversation
-        </p>
+      <main className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col gap-6 px-4 pt-6 pb-8 sm:px-7 sm:pt-8">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight">Shared conversation</h1>
+          <p className="mt-1.5 text-sm text-(--clay-text-muted)">Read-only chat</p>
+        </div>
 
         {error ? (
           <p role="alert" className="mt-10 text-center text-(--clay-danger)">
@@ -82,8 +82,11 @@ export default function SharedChatPage() {
         ) : null}
 
         <div className="sticky bottom-4 flex justify-center">
-          <Link href="/">
-            <Button size="lg">Start your own conversation</Button>
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center rounded-(--clay-radius-sm) bg-(--clay-primary) px-4 text-sm font-bold text-white hover:bg-(--clay-primary-dark)"
+          >
+            Start your own conversation
           </Link>
         </div>
       </main>

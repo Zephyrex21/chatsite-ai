@@ -88,7 +88,7 @@ export default function DeveloperPage() {
   if (status === 'unauthenticated') {
     return (
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">
-        <h1 className="font-display text-2xl font-semibold text-(--clay-text)">Developer API</h1>
+        <h1 className="text-3xl font-extrabold tracking-tight text-(--clay-text)">Developer API</h1>
         <p className="text-(--clay-text-muted)">Sign in to create and manage API keys.</p>
         <Button variant="secondary" onClick={() => signIn()}>
           Sign in
@@ -98,12 +98,11 @@ export default function DeveloperPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
-      <h1 className="font-display text-2xl font-semibold text-(--clay-text)">Developer API</h1>
+    <main className="mx-auto w-full max-w-4xl min-w-0 flex-1 px-4 py-8 sm:px-7 sm:py-10">
+      <h1 className="text-3xl font-extrabold tracking-tight text-(--clay-text)">Developer API</h1>
       <p className="mt-1 text-sm text-(--clay-text-muted)">
-        Drive ChatSite&apos;s scrape-and-chat pipeline from your own code — every session created
-        through the API shows up in your own chat history too, exactly as if you&apos;d created it
-        here.
+        Create and query ChatSite conversations from your code. API sessions appear in your chat
+        history.
       </p>
 
       <Card variant="raised" className="mt-6 flex flex-col gap-3">

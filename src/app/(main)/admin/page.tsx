@@ -53,10 +53,10 @@ export default function AdminPage() {
   }, []);
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
-      <h1 className="font-display text-2xl font-semibold text-(--clay-text)">Usage stats</h1>
+    <main className="mx-auto w-full max-w-5xl min-w-0 flex-1 px-4 py-8 sm:px-7 sm:py-10">
+      <h1 className="text-3xl font-extrabold tracking-tight text-(--clay-text)">Usage stats</h1>
       <p className="mt-1 text-sm text-(--clay-text-muted)">
-        A rough product-health snapshot, not a full analytics dashboard.
+        Track conversations, scraping, and AI usage.
       </p>
 
       {error ? (
@@ -65,7 +65,7 @@ export default function AdminPage() {
         </p>
       ) : (
         <>
-          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {STAT_LABELS.map(({ key, label }) => (
               <Card key={key} variant="raised" className="flex flex-col gap-1">
                 <span className="text-sm text-(--clay-text-muted)">{label}</span>

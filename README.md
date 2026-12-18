@@ -1,4 +1,4 @@
-# ChatSite — Chat With Any Website
+# ChatSite 3.0 — Chat With Any Website
 
 [**Open ChatSite**](https://chatsite-ai-indol.vercel.app/)
 
@@ -6,9 +6,24 @@ Paste a URL, ask a question, and follow the citations back to the source.
 Try a summary, a plain-language explanation, or a quiz. You can copy an
 answer with its sources and search your saved chats after signing in.
 
+## 3.0 workspace
+
+Use **Reader** to search a linked page, select an excerpt and bring it into
+the question box. **Find** filters messages in the open conversation. You can edit
+the latest question as a new turn or regenerate the latest answer in place.
+A successful regeneration replaces the earlier answer, including on shared links.
+
+Use `/compare`, `/report`, `/summarize`, `/explain` or `/quiz` as a standalone
+message. Press `?` outside the composer for keyboard help.
+
+Drafts and new personal keys default to tab storage. Saving keys with
+**Remember** keeps them on this device. Existing persistent keys stay available
+until cleared or saved again. Read the [privacy notes](https://chatsite-ai-indol.vercel.app/privacy)
+before using shared devices.
+
 [![CI](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-368%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
-[![Coverage](https://img.shields.io/badge/line%20coverage-91.9%25-brightgreen)](docs/case-study.md#testing-philosophy)
+[![Tests](https://img.shields.io/badge/tests-373%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
+[![Coverage](https://img.shields.io/badge/line%20coverage-91.95%25-brightgreen)](docs/case-study.md#testing-philosophy)
 [![License](https://img.shields.io/badge/license-MIT-blue)](#)
 
 **[Read the case study →](docs/case-study.md)** — the real story of

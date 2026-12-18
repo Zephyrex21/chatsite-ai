@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Square, ArrowUp, List, Lightbulb, MessagesSquare } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -28,18 +28,66 @@ interface ChatComposerProps {
   onSend: (message: string) => void;
   disabled?: boolean;
   onStop?: () => void;
+  draftId?: string;
 }
 
-export function ChatComposer({ onSend, disabled, onStop }: ChatComposerProps) {
+export function ChatComposer({ onSend, disabled, onStop, draftId }: ChatComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState('');
 
+  useEffect(() => {
+    if (!draftId) return;
+    const key = 'chatsite:draft:' + draftId;
+    function fill(e: Event) {
+      const draft = (e as CustomEvent<string>).detail.slice(0, 4000);
+      setValue(draft);
+      try {
+        sessionStorage.setItem(key, draft);
+      } catch {}
+      input.current?.focus();
+    }
+    window.addEventListener('chat-draft', fill);
+    let active = true;
+    queueMicrotask(() => {
+      if (active)
+        try {
+          setValue(sessionStorage.getItem(key) ?? '');
+        } catch {}
+    });
+    return () => {
+      active = false;
+      window.removeEventListener('chat-draft', fill);
+    };
+  }, [draftId]);
+  useEffect(() => {
+    if (input.current) {
+      input.current.style.height = 'auto';
+      input.current.style.height = Math.min(160, input.current.scrollHeight) + 'px';
+    }
+  }, [value]);
+  function change(v: string) {
+    setValue(v);
+    if (draftId)
+      try {
+        const key = 'chatsite:draft:' + draftId;
+        if (v) sessionStorage.setItem(key, v);
+        else sessionStorage.removeItem(key);
+      } catch {}
+  }
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const trimmed = value.trim();
     if (!trimmed || disabled) return;
-    onSend(trimmed);
-    setValue('');
+    const commands: Record<string, string> = {
+      '/summarize': PROMPTS[0]!.question,
+      '/quiz': PROMPTS[2]!.question,
+      '/explain': PROMPTS[1]!.question,
+      '/compare': 'Compare the linked pages in a table and cite each difference.',
+      '/report':
+        'Write a concise research report with key findings, disagreements, limitations and numbered citations.',
+    };
+    onSend(Object.hasOwn(commands, trimmed) ? commands[trimmed]! : trimmed);
+    change('');
   }
 
   return (
@@ -51,7 +99,7 @@ export function ChatComposer({ onSend, disabled, onStop }: ChatComposerProps) {
             type="button"
             disabled={disabled || Boolean(value.trim())}
             onClick={() => {
-              setValue(question);
+              change(question);
               input.current?.focus();
             }}
             className="inline-flex items-center gap-1.5 rounded-full border border-(--ui-line) bg-(--clay-surface) px-2.5 py-2 text-xs font-medium text-(--clay-text-muted) hover:text-(--ui-link) disabled:opacity-50"
@@ -72,7 +120,7 @@ export function ChatComposer({ onSend, disabled, onStop }: ChatComposerProps) {
           id="chat-composer-input"
           ref={input}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => change(e.target.value)}
           maxLength={4000}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

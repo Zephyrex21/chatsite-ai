@@ -7,9 +7,9 @@ import { Globe2, RefreshCw, Check } from 'lucide-react';
 import { ChatComposer } from '@/components/chat/ChatComposer';
 import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { Button } from '@/components/ui/Button';
-import { finishStart, pendingChat, startChat } from '@/lib/chat-start';
+import { type Progress, finishStart, pendingChat, startChat } from '@/lib/chat-start';
 
-const initial = { stage: 'reading' as const };
+const initial: Progress = { stage: 'reading' as const };
 const fallback = () => initial;
 const noop = () => () => {};
 export default function OpeningChat() {

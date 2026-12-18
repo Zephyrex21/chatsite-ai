@@ -1,3 +1,4 @@
+import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { ScrapingService } from '@/lib/services/scraping/scraping.service';
@@ -24,7 +25,8 @@ export async function POST(request: Request) {
     userId: session?.user?.id ?? null,
     ip: request.headers.get('x-forwarded-for'),
   });
-  const { success } = await expensiveRateLimit.limit(identifier);
+  const { success, unavailable } = await checkBudget(expensiveRateLimit, identifier);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     logger.warn('rate_limit.hit', { route: '/api/scrape', identifier });
     return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });

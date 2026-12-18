@@ -7,9 +7,10 @@ import {
   USER_FIRECRAWL_KEY_HEADER,
 } from '@/lib/user-firecrawl-key';
 
-describe('user-firecrawl-key (BYOK localStorage helpers)', () => {
+describe('user-firecrawl-key (BYOK storage helpers)', () => {
   afterEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   it('returns null when no key has ever been set', () => {

@@ -1,3 +1,5 @@
+import { starterQuestions } from '@/lib/starter-questions';
+import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { ChatService } from '@/lib/services/chat/chat.service';
@@ -26,7 +28,8 @@ export async function GET(
     userId,
     ip: request.headers.get('x-forwarded-for'),
   });
-  const { success } = await apiRateLimit.limit(identifier);
+  const { success, unavailable } = await checkBudget(apiRateLimit, identifier);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     logger.warn('rate_limit.hit', { route: '/api/chat/session/[sessionId]', identifier });
     return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });
@@ -44,6 +47,14 @@ export async function GET(
         : chatSession.createdAt;
 
     const allLinkedSites = [chatSession.site, ...chatSession.additionalSources.map((s) => s.site)];
+    const reader = new URL(request.url).searchParams.get('reader');
+    if (reader !== null) {
+      const page = allLinkedSites.find((s) => s.url === reader);
+      return NextResponse.json(page ? { text: page.markdown } : { error: 'Page unavailable.' }, {
+        status: page ? 200 : 404,
+        headers: { 'Cache-Control': 'private, no-store' },
+      });
+    }
     const changedSinceLastMessage = allLinkedSites
       .filter((site) => site.contentChangedAt && site.contentChangedAt > lastActivityAt)
       .map((site) => ({ url: site.url, title: site.title }));
@@ -57,7 +68,9 @@ export async function GET(
         content: m.content,
         sources: m.sources ?? undefined,
       })),
-      suggestedQuestions: chatSession.site.suggestedQuestions,
+      suggestedQuestions: chatSession.site.suggestedQuestions.length
+        ? chatSession.site.suggestedQuestions
+        : starterQuestions(chatSession.site.markdown, chatSession.site.title),
       additionalSources: chatSession.additionalSources.map((s) => ({
         url: s.site.url,
         title: s.site.title,
@@ -93,7 +106,8 @@ export async function DELETE(
     userId,
     ip: request.headers.get('x-forwarded-for'),
   });
-  const { success } = await apiRateLimit.limit(identifier);
+  const { success, unavailable } = await checkBudget(apiRateLimit, identifier);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     logger.warn('rate_limit.hit', { route: 'DELETE /api/chat/session/[sessionId]', identifier });
     return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });

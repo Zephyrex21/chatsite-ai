@@ -1,3 +1,4 @@
+import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { WidgetService, WidgetError } from '@/lib/services/widget/widget.service';
@@ -66,7 +67,8 @@ export async function GET(
     userId: authResult.userId,
     ip: request.headers.get('x-forwarded-for'),
   });
-  const { success } = await apiRateLimit.limit(identifier);
+  const { success, unavailable } = await checkBudget(apiRateLimit, identifier);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });
   }
@@ -92,7 +94,8 @@ export async function POST(
     userId: authResult.userId,
     ip: request.headers.get('x-forwarded-for'),
   });
-  const { success } = await apiRateLimit.limit(identifier);
+  const { success, unavailable } = await checkBudget(apiRateLimit, identifier);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });
   }

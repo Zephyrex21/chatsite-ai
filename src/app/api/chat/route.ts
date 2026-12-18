@@ -1,3 +1,4 @@
+import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { encodeEvent } from '@/lib/answer-stream';
 import { auth } from '@/auth';
 import { ChatService } from '@/lib/services/chat/chat.service';
@@ -27,7 +28,8 @@ export async function POST(request: Request) {
     userId,
     ip: request.headers.get('x-forwarded-for'),
   });
-  const { success } = await expensiveRateLimit.limit(identifier);
+  const { success, unavailable } = await checkBudget(expensiveRateLimit, identifier);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     logger.warn('rate_limit.hit', { route: '/api/chat', identifier });
     return jsonError('Too many requests. Try again shortly.', 429);

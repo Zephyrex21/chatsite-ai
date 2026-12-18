@@ -35,6 +35,31 @@ interface SerializedError {
  * errors get reported, so route handlers don't need their own
  * Sentry.captureException calls scattered around.
  */
+function sanitize(value: unknown) {
+  const seen = new WeakSet<object>();
+  return (
+    JSON.stringify(value, (key, v) => {
+      if (
+        /^(?:sessionId|identifier|authorization|cookie|token|password|apiKey|secret|shareSlug|x-user-.*-key)$/i.test(
+          key,
+        )
+      )
+        return '[redacted]';
+      if (typeof v === 'object' && v !== null) {
+        if (seen.has(v)) return '[circular]';
+        seen.add(v);
+      }
+      if (typeof v === 'bigint') return String(v);
+      if (typeof v !== 'string') return v;
+      return v
+        .replace(/(https?:\/\/[^\s/?#]+)[/?#][^\s]*/gi, '$1/…')
+        .replace(
+          /(?:AIza[\w-]{12,}|fc-[\w-]{12,}|Bearer\s+[^\s]+|postgres(?:ql)?:\/\/\S+)/gi,
+          '[redacted]',
+        );
+    }) ?? 'null'
+  );
+}
 function write(level: LogLevel, event: string, context?: LogContext): void {
   const entry = {
     timestamp: new Date().toISOString(),
@@ -42,7 +67,7 @@ function write(level: LogLevel, event: string, context?: LogContext): void {
     event,
     ...context,
   };
-  const line = JSON.stringify(entry);
+  const line = sanitize(entry);
 
   if (level === 'error') console.error(line);
   else if (level === 'warn') console.warn(line);
@@ -75,6 +100,8 @@ export const logger = {
 
   error(event: string, error: unknown, context?: LogContext): void {
     write('error', event, { ...context, error: serializeError(error) });
-    Sentry.captureException(error, { extra: { event, ...context } });
+    const clean = JSON.parse(sanitize(serializeError(error)));
+    const report = error instanceof Error ? Object.assign(new Error(clean.message), clean) : clean;
+    Sentry.captureException(report, { extra: JSON.parse(sanitize({ event, ...context })) });
   },
 };

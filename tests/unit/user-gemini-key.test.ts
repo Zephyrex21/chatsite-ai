@@ -7,9 +7,10 @@ import {
   USER_GEMINI_KEY_HEADER,
 } from '@/lib/user-gemini-key';
 
-describe('user-gemini-key (BYOK localStorage helpers)', () => {
+describe('user-gemini-key (BYOK storage helpers)', () => {
   afterEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   it('returns null when no key has ever been set', () => {

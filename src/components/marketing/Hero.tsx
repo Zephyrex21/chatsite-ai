@@ -3,7 +3,7 @@
 import { useEffect, useCallback, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Link2, ShieldCheck, Orbit, Grid2X2, AudioLines } from 'lucide-react';
+import { ArrowRight, X, Link2, ShieldCheck, Orbit, Grid2X2, AudioLines } from 'lucide-react';
 import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
 import { EXAMPLES, HeroIllustration } from './HeroIllustration';
@@ -90,6 +90,20 @@ export function Hero() {
                 className="pointer-events-none absolute top-4 left-3.5 size-5 text-(--clay-text-muted)"
                 aria-hidden="true"
               />
+              {url && !isLoading && (
+                <button
+                  className="absolute top-1 right-1 z-10 grid size-11 place-items-center rounded-full text-(--clay-text-muted) hover:text-(--ui-link)"
+                  type="button"
+                  aria-label="Clear website URL"
+                  onClick={() => {
+                    setUrl('');
+                    setError(null);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <X size={17} />
+                </button>
+              )}
               <TextInput
                 ref={inputRef}
                 label="Website URL"
@@ -107,7 +121,7 @@ export function Hero() {
                 }}
                 error={error ?? undefined}
                 disabled={isLoading}
-                className="hero-url-input"
+                className="hero-url-input !pr-11"
               />
             </div>
             <Button type="submit" isLoading={isLoading} className="hero-submit">

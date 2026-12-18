@@ -1,3 +1,4 @@
+import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { NextResponse } from 'next/server';
 import { authenticateApiRequest } from '@/lib/api-keys/authenticate-request';
 import { ChatService } from '@/lib/services/chat/chat.service';
@@ -42,7 +43,8 @@ export async function POST(
     return NextResponse.json({ error: 'Invalid or missing API key.' }, { status: 401 });
   }
 
-  const { success } = await apiKeyRateLimit.limit(userId);
+  const { success, unavailable } = await checkBudget(apiKeyRateLimit, userId);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     logger.warn('api_v1.rate_limit_hit', {
       route: '/api/v1/sessions/[sessionId]/messages',

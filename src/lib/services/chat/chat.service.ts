@@ -145,6 +145,19 @@ export class ChatService {
     }
     this.assertOwnership(session, requestingUserId);
 
+    const last = session.messages.at(-1);
+    const previous = session.messages.at(-2);
+    const replacing =
+      retry &&
+      last?.role === 'assistant' &&
+      previous?.role === 'user' &&
+      previous.content === question &&
+      this.sessionRepository.replaceLastAnswer
+        ? last
+        : undefined;
+    const reuse = !!replacing || (retry && last?.role === 'user' && last.content === question);
+    const messages = reuse ? session.messages.slice(0, replacing ? -2 : -1) : session.messages;
+    const query = retrievalQuery(question, messages);
     // RAG path: retrieve the most relevant chunks across the session's
     // primary site plus any additional crawled sources. Falls back to the
     // original full-page-context prompt whenever there's no
@@ -163,7 +176,9 @@ export class ChatService {
 
     if (this.retrievalService) {
       const siteIds = [session.siteId, ...session.additionalSources.map((s) => s.siteId)];
-      retrievedChunks = await this.retrievalService.retrieveRelevantChunks(siteIds, question);
+      retrievedChunks = await this.retrievalService
+        .retrieveRelevantChunks(siteIds, query)
+        .catch(() => []);
     }
 
     const systemInstruction =
@@ -177,9 +192,6 @@ export class ChatService {
           )
         : buildSystemInstruction(session.site);
 
-    const last = session.messages.at(-1);
-    const reuse = retry && last?.role === 'user' && last.content === question;
-    const messages = reuse ? session.messages.slice(0, -1) : session.messages;
     const history: ChatTurn[] = boundedHistory(messages).map((message) => ({
       role: message.role === 'assistant' ? 'assistant' : 'user',
       content: message.content,
@@ -191,6 +203,7 @@ export class ChatService {
     // recorded regardless of what happens next.
     if (!reuse) await this.sessionRepository.addMessage(sessionId, 'user', question);
 
+    let complete = false;
     let fullAnswer = '';
     let sources: MessageSource[] = [];
     try {
@@ -203,6 +216,7 @@ export class ChatService {
         fullAnswer += chunk;
         yield chunk;
       }
+      complete = true;
     } catch (err) {
       throw err instanceof AiError
         ? new ChatError('AI_ERROR', err.message, err)
@@ -214,12 +228,22 @@ export class ChatService {
         if (retrievedChunks.length > 0) {
           sources = buildCitedSources(fullAnswer, retrievedChunks, siteLookup);
         }
-        await this.sessionRepository.addMessage(
-          sessionId,
-          'assistant',
-          fullAnswer,
-          sources.length > 0 ? sources : undefined,
-        );
+        if (replacing) {
+          if (complete && !signal?.aborted)
+            await this.sessionRepository.replaceLastAnswer!(
+              sessionId,
+              replacing.id,
+              replacing.content,
+              fullAnswer,
+              sources,
+            );
+        } else
+          await this.sessionRepository.addMessage(
+            sessionId,
+            'assistant',
+            fullAnswer,
+            sources.length > 0 ? sources : undefined,
+          );
       }
     }
 
@@ -249,4 +273,24 @@ export function boundedHistory<T extends { role: string; content: string }>(mess
   }
   while (start < messages.length && messages[start]?.role !== 'user') start++;
   return messages.slice(start);
+}
+
+// Expand only context-dependent lookups. The original question still goes to the model.
+export function retrievalQuery(question: string, history: { role: string; content: string }[]) {
+  if (
+    !/\b(it|its|they|them|their|he|she|his|her|these|those|that|this|the former|the latter)\b|^(and |what about|tell me more|why\?)/i.test(
+      question,
+    )
+  )
+    return question;
+  const prior = history.findLast((m) => m.role === 'user');
+  if (!prior) return question;
+  const answer = history.at(-1);
+  return [
+    question,
+    prior.content.slice(0, 250),
+    answer?.role === 'assistant' ? answer.content.slice(0, 180) : '',
+  ]
+    .join(' ')
+    .trim();
 }

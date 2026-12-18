@@ -63,11 +63,22 @@ describe('logger', () => {
 
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);
     expect(Sentry.captureException).toHaveBeenCalledWith(
-      err,
+      expect.objectContaining({ message: err.message }),
       expect.objectContaining({ extra: expect.objectContaining({ event: 'scrape.failed' }) }),
     );
   });
 
+  it('redacts sensitive information from logs and monitoring', () => {
+    logger.error('chat.failed', new Error('https://host.dev/private?key=secret Bearer mytoken'), {
+      sessionId: 'privateid',
+      apiKey: 'keyvalue',
+    });
+    const line = String(consoleErrorSpy.mock.calls[0]?.[0]);
+    expect(line).not.toMatch(/private|mytoken|keyvalue|secret/);
+    expect(JSON.stringify(vi.mocked(Sentry.captureException).mock.calls)).not.toMatch(
+      /mytoken|keyvalue|privateid/,
+    );
+  });
   it('handles a non-Error thrown value without crashing', () => {
     logger.error('weird.failure', 'just a string, not an Error object');
 

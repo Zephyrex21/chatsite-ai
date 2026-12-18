@@ -1,3 +1,4 @@
+import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { PrismaChatSessionRepository } from '@/lib/repositories/chat-session.repository';
@@ -20,7 +21,8 @@ export async function GET(request: Request) {
     userId: session.user.id,
     ip: request.headers.get('x-forwarded-for'),
   });
-  const { success } = await apiRateLimit.limit(identifier);
+  const { success, unavailable } = await checkBudget(apiRateLimit, identifier);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });
   }

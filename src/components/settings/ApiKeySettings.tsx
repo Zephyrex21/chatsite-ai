@@ -41,6 +41,8 @@ export function ApiKeySettings() {
   const [firecrawlValue, setFirecrawlValue] = useState('');
   const [hasStoredFirecrawlKey, setHasStoredFirecrawlKey] = useState(false);
   const [savedJustNow, setSavedJustNow] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [storageError, setStorageError] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Same pattern as ThemeToggle: reading localStorage can only happen
@@ -78,13 +80,22 @@ export function ApiKeySettings() {
 
   const hasAnyStoredKey = hasStoredGeminiKey || hasStoredFirecrawlKey;
 
+  function updateKeys(action: () => void) {
+    setStorageError(false);
+    try {
+      action();
+    } catch {
+      setStorageError(true);
+      setSavedJustNow(false);
+    }
+  }
   function handleSave() {
     const trimmedGemini = geminiValue.trim();
     if (trimmedGemini.length === 0) {
       clearUserGeminiApiKey();
       setHasStoredGeminiKey(false);
     } else {
-      setUserGeminiApiKey(trimmedGemini);
+      setUserGeminiApiKey(trimmedGemini, remember);
       setHasStoredGeminiKey(true);
     }
 
@@ -93,7 +104,7 @@ export function ApiKeySettings() {
       clearUserFirecrawlApiKey();
       setHasStoredFirecrawlKey(false);
     } else {
-      setUserFirecrawlApiKey(trimmedFirecrawl);
+      setUserFirecrawlApiKey(trimmedFirecrawl, remember);
       setHasStoredFirecrawlKey(true);
     }
 
@@ -158,8 +169,8 @@ export function ApiKeySettings() {
           </div>
 
           <p className="mt-2 text-sm text-(--clay-text-muted)">
-            Save either key in this browser. ChatSite sends it to the server when a request needs
-            that provider.
+            Saving keeps keys in this tab by default. ChatSite sends them to its server for provider
+            requests.
           </p>
 
           <div className="mt-4">
@@ -183,7 +194,7 @@ export function ApiKeySettings() {
               {hasStoredGeminiKey ? (
                 <button
                   type="button"
-                  onClick={handleClearGemini}
+                  onClick={() => updateKeys(handleClearGemini)}
                   className="text-xs text-(--clay-text-muted) hover:underline"
                 >
                   Clear
@@ -213,7 +224,7 @@ export function ApiKeySettings() {
               {hasStoredFirecrawlKey ? (
                 <button
                   type="button"
-                  onClick={handleClearFirecrawl}
+                  onClick={() => updateKeys(handleClearFirecrawl)}
                   className="text-xs text-(--clay-text-muted) hover:underline"
                 >
                   Clear
@@ -223,7 +234,23 @@ export function ApiKeySettings() {
           </div>
 
           <div className="mt-4">
-            <Button size="md" onClick={handleSave} className="w-full">
+            <label className="mb-2 flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+              />{' '}
+              Remember keys on this device
+            </label>
+            {remember && (
+              <p className="mb-2 text-xs">
+                Stored in browser storage until cleared. Avoid on shared devices.
+              </p>
+            )}
+            {storageError && (
+              <p role="alert">Browser storage is unavailable. Check your settings and try again.</p>
+            )}
+            <Button size="md" onClick={() => updateKeys(handleSave)} className="w-full">
               {savedJustNow ? 'Saved' : 'Save'}
             </Button>
           </div>

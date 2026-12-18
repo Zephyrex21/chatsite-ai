@@ -77,4 +77,19 @@ describe.skipIf(
       first.id,
     );
   });
+
+  it('replaces only the current answer and rejects stale changes', async () => {
+    const site = await sites.upsert(page());
+    const session = await chats.create(site.id);
+    await chats.addMessage(session.id, 'user', 'Why?');
+    await chats.addMessage(session.id, 'assistant', 'Partial');
+    const id = (await chats.findWithHistory(session.id))!.messages.at(-1)!.id;
+    await chats.replaceLastAnswer(session.id, id, 'Partial', 'Full', []);
+    expect((await chats.findWithHistory(session.id))?.messages.map((m) => m.content)).toEqual([
+      'Why?',
+      'Full',
+    ]);
+    await chats.addMessage(session.id, 'user', 'Next');
+    await expect(chats.replaceLastAnswer(session.id, id, 'Full', 'Wrong', [])).rejects.toThrow();
+  });
 });

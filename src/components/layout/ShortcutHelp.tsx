@@ -53,6 +53,11 @@ export function ShortcutHelp() {
         ['/', 'Focus the URL or question field'],
         ['Enter', 'Start a chat or send a question'],
         ['Shift + Enter', 'Add a line to your question'],
+        ['/report', 'Write a sourced report'],
+        ['/compare', 'Compare linked pages'],
+        ['/explain', 'Explain the main idea'],
+        ['/quiz', 'Test your understanding'],
+        ['/summarize', 'Summarize the page'],
         ['?', 'Show shortcuts'],
         ['Esc', 'Close a dialog'],
       ].map(([key, label]) => (

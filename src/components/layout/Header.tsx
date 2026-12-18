@@ -48,7 +48,11 @@ export function Header({
           <PanelLeft size={18} />
         </Button>
         {collapsed && <Brand className="hidden md:inline-flex" />}
-        {!collapsed && <span className="hidden text-sm font-bold md:block">Workspace</span>}
+        {!collapsed && (
+          <span className="hidden text-sm font-bold md:block">
+            Workspace <span className="ml-1 text-xs font-medium text-(--clay-text-muted)">3.0</span>
+          </span>
+        )}
       </div>
 
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">

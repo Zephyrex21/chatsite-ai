@@ -1,3 +1,4 @@
+import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { ChatService } from '@/lib/services/chat/chat.service';
@@ -38,7 +39,8 @@ export async function POST(
     userId,
     ip: request.headers.get('x-forwarded-for'),
   });
-  const { success } = await apiRateLimit.limit(identifier);
+  const { success, unavailable } = await checkBudget(apiRateLimit, identifier);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     logger.warn('rate_limit.hit', {
       route: '/api/chat/session/[sessionId]/share',

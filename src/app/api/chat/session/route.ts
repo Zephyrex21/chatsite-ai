@@ -1,3 +1,5 @@
+import { starterQuestions } from '@/lib/starter-questions';
+import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { ScrapingService } from '@/lib/services/scraping/scraping.service';
@@ -47,7 +49,8 @@ export async function POST(request: Request) {
     userId,
     ip: request.headers.get('x-forwarded-for'),
   });
-  const { success } = await expensiveRateLimit.limit(identifier);
+  const { success, unavailable } = await checkBudget(expensiveRateLimit, identifier);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     logger.warn('rate_limit.hit', { route: '/api/chat/session', identifier });
     return NextResponse.json({ error: 'Too many requests. Try again shortly.' }, { status: 429 });
@@ -80,7 +83,9 @@ export async function POST(request: Request) {
     const questions = new SuggestionService(ai, scrapedSiteRepository)
       .getOrGenerate(site)
       .catch(() => []);
-    await new RetrievalService(ai, chunkRepository).ensureIndexed(site);
+    await new RetrievalService(ai, chunkRepository)
+      .ensureIndexed(site)
+      .catch(() => logger.warn('index.unavailable'));
     request.signal.throwIfAborted();
     emit?.({ stage: 'opening' });
     const chat = await chatService.createSession(site.id, userId);
@@ -88,7 +93,10 @@ export async function POST(request: Request) {
     const payload = { sessionId: chat.id, site: { url: site.url, title: site.title } };
     // Hand off the session immediately. Suggestions can still be running.
     emit?.({ chat: { ...payload, suggestedQuestions: site.suggestedQuestions } });
-    const suggestedQuestions = await questions;
+    const generated = await questions;
+    const suggestedQuestions = generated.length
+      ? generated
+      : starterQuestions(site.markdown, site.title);
     emit?.({ questions: suggestedQuestions });
     return { ...payload, suggestedQuestions };
   }

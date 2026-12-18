@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from './db';
 
 export type ChatSessionWithHistory = Prisma.ChatSessionGetPayload<{
@@ -37,6 +37,13 @@ export interface ChatSessionRepository {
     role: 'user' | 'assistant',
     content: string,
     sources?: MessageSource[],
+  ): Promise<void>;
+  replaceLastAnswer?(
+    sessionId: string,
+    id: string,
+    previous: string,
+    answer: string,
+    sources: MessageSource[],
   ): Promise<void>;
   enableSharing(sessionId: string): Promise<string>;
   findByShareSlug(slug: string): Promise<ChatSessionWithHistory | null>;
@@ -138,6 +145,31 @@ export class PrismaChatSessionRepository implements ChatSessionRepository {
       where: { userId },
       include: { ...CHAT_SESSION_INCLUDE, messages: { orderBy: { createdAt: 'asc' } } },
       orderBy: { updatedAt: 'desc' },
+    });
+  }
+
+  async replaceLastAnswer(
+    sessionId: string,
+    id: string,
+    previous: string,
+    answer: string,
+    sources: MessageSource[],
+  ) {
+    await prisma.$transaction(async (tx) => {
+      await tx.chatSession.update({ where: { id: sessionId }, data: { updatedAt: new Date() } });
+      const latest = await tx.message.findFirst({
+        where: { sessionId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true },
+      });
+      if (latest?.id !== id) throw new Error('The conversation changed. Reload before retrying.');
+      await tx.message.update({
+        where: { id, sessionId, role: 'assistant', content: previous },
+        data: {
+          content: answer,
+          sources: sources.length ? sources.map((x) => ({ ...x })) : Prisma.DbNull,
+        },
+      });
     });
   }
 

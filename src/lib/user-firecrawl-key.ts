@@ -1,28 +1,17 @@
-/**
- * "Bring your own Firecrawl API key" support — the scraping-side sibling
- * of user-gemini-key.ts, same architecture and same reasoning: the key
- * lives ONLY in the browser's localStorage, attached as a request header
- * on API calls that scrape, and read directly off that header
- * server-side (see resolve-request-scraper.ts). It is never written to
- * our database — a key we never persist is a key we can't leak from our
- * own storage.
- */
-
+import { readKey, storeKey } from './key-storage';
 const STORAGE_KEY = 'chatsite:firecrawl-api-key';
 export const USER_FIRECRAWL_KEY_HEADER = 'x-user-firecrawl-key';
 
 export function getUserFirecrawlApiKey(): string | null {
-  if (typeof window === 'undefined') return null;
-  const value = window.localStorage.getItem(STORAGE_KEY);
-  return value && value.trim().length > 0 ? value.trim() : null;
+  return readKey(STORAGE_KEY);
 }
 
-export function setUserFirecrawlApiKey(key: string): void {
-  window.localStorage.setItem(STORAGE_KEY, key.trim());
+export function setUserFirecrawlApiKey(key: string, remember = false): void {
+  storeKey(STORAGE_KEY, key, remember);
 }
 
 export function clearUserFirecrawlApiKey(): void {
-  window.localStorage.removeItem(STORAGE_KEY);
+  storeKey(STORAGE_KEY, '');
 }
 
 /**

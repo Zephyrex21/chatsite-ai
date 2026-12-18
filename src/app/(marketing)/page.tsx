@@ -3,9 +3,24 @@ import { RecentChats } from '@/components/marketing/RecentChats';
 import { HowItWorks } from '@/components/marketing/HowItWorks';
 import { FeaturesSection } from '@/components/marketing/FeaturesSection';
 
+export const metadata = { alternates: { canonical: '/' } };
 export default function Home() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'WebApplication',
+            name: 'ChatSite',
+            url: 'https://chatsite-ai-indol.vercel.app',
+            applicationCategory: 'ProductivityApplication',
+            operatingSystem: 'Web',
+            softwareVersion: '3.0',
+          }),
+        }}
+      />
       <Hero />
       <RecentChats />
       <HowItWorks />

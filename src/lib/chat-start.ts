@@ -10,7 +10,11 @@ interface CreatedChat {
 
 type Result = { chat: CreatedChat } | { error: string };
 
-type Progress = { stage: 'reading' | 'indexing' | 'opening'; cached?: boolean; words?: number };
+export type Progress = {
+  stage: 'reading' | 'indexing' | 'opening';
+  cached?: boolean;
+  words?: number;
+};
 async function* sessionEvents(body: ReadableStream<Uint8Array>) {
   const reader = body.getReader();
   const decoder = new TextDecoder();

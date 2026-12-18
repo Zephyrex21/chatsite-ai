@@ -1,3 +1,4 @@
+import { checkBudget, budgetUnavailable } from '@/lib/rate-limit/check';
 import { NextResponse } from 'next/server';
 import {
   WidgetService,
@@ -71,7 +72,8 @@ export async function POST(
   // force a database read per request even after being correctly
   // rejected for a bad origin.
   const ip = request.headers.get('x-forwarded-for') ?? 'unknown';
-  const { success } = await widgetRateLimit.limit(`${publicKey}:${ip}`);
+  const { success, unavailable } = await checkBudget(widgetRateLimit, `${publicKey}:${ip}`);
+  if (unavailable) return budgetUnavailable();
   if (!success) {
     return NextResponse.json(
       { error: 'Too many requests. Try again shortly.' },

@@ -61,3 +61,28 @@ test.describe('Landing page', () => {
     expect(results.violations).toEqual([]);
   });
 });
+
+test('the terminal and paused ribbon follow the theme without resetting the demo', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const demo = page.getByRole('region', { name: 'ChatSite product demo' });
+  const terminal = demo.locator('.terminal');
+  const ribbon = demo.locator('canvas');
+  const pixels = () => ribbon.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const answer = demo.getByRole('button', { name: 'Answer', exact: true });
+  await answer.click();
+  await expect(terminal).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(demo.getByRole('button', { name: 'Play demo' })).toBeVisible();
+  const light = await pixels();
+
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect(terminal).toHaveCSS('background-color', 'rgb(16, 19, 36)');
+  await expect.poll(async () => (await pixels()) !== light).toBe(true);
+  await expect(answer).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await expect(terminal).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect.poll(async () => (await pixels()) === light).toBe(true);
+  await expect(demo.getByRole('button', { name: 'Play demo' })).toBeVisible();
+});

@@ -1,18 +1,20 @@
+import { useTheme } from 'next-themes';
 import { useEffect, useRef } from 'react';
 
 // Draw a folded ribbon with a fixed number of strands, independent of screen density.
-function drawSignal(ctx: CanvasRenderingContext2D, time: number) {
+function drawSignal(ctx: CanvasRenderingContext2D, time: number, dark: boolean) {
   const { width, height } = ctx.canvas;
   ctx.clearRect(0, 0, width, height);
   const spectrum = ctx.createLinearGradient(0, 0, width, 0);
-  spectrum.addColorStop(0, '#4363ff00');
-  spectrum.addColorStop(0.18, '#52ddff');
-  spectrum.addColorStop(0.39, '#536eff');
-  spectrum.addColorStop(0.62, '#ad71ff');
-  spectrum.addColorStop(0.83, '#ff89ce');
-  spectrum.addColorStop(1, '#ffaed000');
+  spectrum.addColorStop(0, dark ? '#4363ff00' : '#0068ed00');
+  spectrum.addColorStop(0.18, dark ? '#52ddff' : '#008edb');
+  spectrum.addColorStop(0.39, dark ? '#536eff' : '#2952ef');
+  spectrum.addColorStop(0.62, dark ? '#ad71ff' : '#8130e8');
+  spectrum.addColorStop(0.83, dark ? '#ff89ce' : '#d42b92');
+  spectrum.addColorStop(1, dark ? '#ffaed000' : '#ea479a00');
   ctx.strokeStyle = spectrum;
-  ctx.globalCompositeOperation = 'lighter';
+  // Additive blending makes overlapping strands glow on navy but washes them out on white.
+  ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
   ctx.lineWidth = Math.max(1, height / 245);
   const phase = Math.sin(time * 0.8);
   for (let i = 0; i < 64; i++) {
@@ -32,6 +34,8 @@ function drawSignal(ctx: CanvasRenderingContext2D, time: number) {
 }
 
 export function Signal({ playing }: { playing: boolean }) {
+  const { resolvedTheme } = useTheme();
+  const dark = resolvedTheme === 'dark';
   const canvas = useRef<HTMLCanvasElement>(null);
   const elapsed = useRef(0);
 
@@ -43,7 +47,7 @@ export function Signal({ playing }: { playing: boolean }) {
       const scale = Math.min(window.devicePixelRatio, 2);
       node.width = Math.round(node.clientWidth * scale);
       node.height = Math.round(node.clientHeight * scale);
-      drawSignal(ctx, elapsed.current);
+      drawSignal(ctx, elapsed.current, dark);
     });
     resize.observe(node);
     let frame = 0;
@@ -52,7 +56,7 @@ export function Signal({ playing }: { playing: boolean }) {
       const animate = (now: number) => {
         if (now - last >= 1000 / 30) {
           elapsed.current += Math.min(now - last, 80) / 1000;
-          drawSignal(ctx, elapsed.current);
+          drawSignal(ctx, elapsed.current, dark);
           last = now;
         }
         frame = requestAnimationFrame(animate);
@@ -63,7 +67,7 @@ export function Signal({ playing }: { playing: boolean }) {
       resize.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [playing]);
+  }, [playing, dark]);
 
   return <canvas ref={canvas} className="signal" aria-hidden="true" />;
 }

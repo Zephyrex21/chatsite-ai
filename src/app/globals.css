@@ -330,26 +330,27 @@ button:active:not(:disabled) {
   --pad: clamp(20px, 2.3vw, 36px);
   overflow: hidden;
   border-radius: 24px;
-  color: #f5f6ff;
+  color: var(--clay-text);
   background:
-    radial-gradient(ellipse at 27% 38%, #222d53, transparent 58%),
-    radial-gradient(ellipse at 94% 45%, #312343, transparent 62%), #101324;
-  border: 1px solid #ffffff38;
+    radial-gradient(ellipse at 27% 38%, light-dark(#ecf4ff, #222d53), transparent 58%),
+    radial-gradient(ellipse at 94% 45%, light-dark(#f7efff, #312343), transparent 62%),
+    light-dark(#ffffff, #101324);
+  border: 1px solid light-dark(#ffffffef, #ffffff38);
   box-shadow:
-    inset 0 1px 1px #ffffff24,
-    0 4px 10px #1b28483b;
+    inset 0 1px 1px light-dark(#ffffff, #ffffff24),
+    0 4px 10px light-dark(#343c7021, #1b28483b);
 }
 .terminal :focus-visible {
-  outline-color: #a5dfff;
+  outline-color: var(--ui-focus);
 }
 .terminal-bar {
   min-height: 54px;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  border-bottom: 1px solid #ffffff17;
+  border-bottom: 1px solid light-dark(#24396c1c, #ffffff17);
   padding-inline: 20px 14px;
-  color: #c4cae3;
+  color: light-dark(#495471, #c4cae3);
   font-size: 0.78rem;
   font-weight: 600;
 }
@@ -379,8 +380,8 @@ button:active:not(:disabled) {
   border-radius: 50%;
 }
 .terminal button:hover {
-  background: #ffffff15;
-  color: white;
+  background: light-dark(#2c55bf10, #ffffff15);
+  color: var(--clay-text);
 }
 .terminal-body {
   padding-block: 24px 23px;
@@ -395,7 +396,7 @@ button:active:not(:disabled) {
   font-size: clamp(0.77rem, 1vw, 0.9rem);
 }
 .command-line svg {
-  color: #79d9ff;
+  color: light-dark(#006aba, #79d9ff);
   flex-shrink: 0;
   stroke-width: 2.7;
 }
@@ -403,7 +404,7 @@ button:active:not(:disabled) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #99caff;
+  color: light-dark(#1555c1, #99caff);
   animation: write-url 1.14s steps(34) both;
 }
 .command-status {
@@ -411,7 +412,7 @@ button:active:not(:disabled) {
   height: 20px;
   margin-top: 8px;
   font-size: 0.76rem;
-  color: #7eead3;
+  color: light-dark(#006856, #7eead3);
 }
 .command-status i {
   height: 11px;
@@ -426,16 +427,16 @@ button:active:not(:disabled) {
   height: clamp(118px, 10vw, 153px);
   margin-block: 0 5px;
   background:
-    radial-gradient(ellipse at 40% 50%, #3465ff3d, transparent 56%),
-    radial-gradient(ellipse at 70% 50%, #b459ff30, transparent 45%);
+    radial-gradient(ellipse at 40% 50%, light-dark(#4779ff1f, #3465ff3d), transparent 56%),
+    radial-gradient(ellipse at 70% 50%, light-dark(#bb65ff21, #b459ff30), transparent 45%);
 }
 .question-line {
   font-size: clamp(0.8rem, 1.1vw, 0.98rem);
-  color: #f3f4ff;
+  color: var(--clay-text);
   letter-spacing: -0.025em;
 }
 .question-line svg {
-  color: #e2a1ff;
+  color: light-dark(#803ac7, #e2a1ff);
 }
 .terminal-answer {
   display: grid;
@@ -444,10 +445,10 @@ button:active:not(:disabled) {
   margin: 16px var(--pad) 0;
   font-size: clamp(0.85rem, 1.03vw, 0.95rem);
   line-height: 1.6;
-  color: #e3e6fa;
+  color: light-dark(#313956, #e3e6fa);
 }
 .terminal-answer > svg {
-  color: #c7b4ff;
+  color: light-dark(#7041bf, #c7b4ff);
   margin-top: 4px;
 }
 .answer-words,
@@ -466,7 +467,12 @@ button:active:not(:disabled) {
 .terminal-loading i {
   height: 8px;
   border-radius: 8px;
-  background: linear-gradient(100deg, #ffffff17 20%, #ffffff40 50%, #ffffff17 80%);
+  background: linear-gradient(
+    100deg,
+    light-dark(#24396c1c, #ffffff17) 20%,
+    light-dark(#3654a739, #ffffff40) 50%,
+    light-dark(#24396c1c, #ffffff17) 80%
+  );
   background-size: 200% 100%;
   animation: shimmer 1.2s linear infinite;
 }
@@ -478,18 +484,18 @@ button:active:not(:disabled) {
   align-items: center;
   gap: 7px;
   margin-top: 13px;
-  color: #b7ccff;
+  color: light-dark(#224faf, #b7ccff);
   font-size: 0.74rem;
   font-weight: 550;
 }
 .source-link span {
-  background: #a6bcff27;
+  background: light-dark(#345adb18, #a6bcff27);
   border-radius: 5px;
   padding: 0 6px;
-  color: #dce6ff;
+  color: light-dark(#1f469c, #dce6ff);
 }
 .source-link:hover {
-  color: white;
+  color: var(--clay-text);
 }
 .terminal-stages {
   display: flex;
@@ -497,7 +503,7 @@ button:active:not(:disabled) {
   justify-content: center;
   align-items: center;
   padding: 11px;
-  border-top: 1px solid #ffffff17;
+  border-top: 1px solid light-dark(#24396c1c, #ffffff17);
 }
 .terminal-stages button {
   padding: 8px 16px;
@@ -507,7 +513,7 @@ button:active:not(:disabled) {
   font-size: 0.75rem;
   font-weight: 600;
   border-radius: 50px;
-  color: #aeb4cb;
+  color: light-dark(#515b77, #aeb4cb);
 }
 .terminal-stages button span {
   width: 6px;
@@ -516,12 +522,12 @@ button:active:not(:disabled) {
   background: currentColor;
 }
 .terminal-stages button[aria-pressed='true'] {
-  background: #a7baff1c;
-  color: #ecf5ff;
+  background: light-dark(#2156e415, #a7baff1c);
+  color: light-dark(#1246ad, #ecf5ff);
 }
 .terminal-stages button[aria-pressed='true'] span {
-  background: #83dfff;
-  box-shadow: 0 0 9px #86d7ff;
+  background: light-dark(#245cec, #83dfff);
+  box-shadow: 0 0 9px light-dark(#6285ff92, #86d7ff);
 }
 .terminal-frame[data-paused='true']::before,
 .terminal-frame[data-paused='true'] :is(.command-status i, .terminal-loading i) {

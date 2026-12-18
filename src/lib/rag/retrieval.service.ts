@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AiClient } from '@/lib/ai/types';
 import type { SiteChunkRepository } from '@/lib/repositories/site-chunk.repository';
 import { chunkMarkdown } from './chunk-markdown';
@@ -18,6 +19,11 @@ export interface RetrievedChunk {
   similarity: number;
 }
 
+const indexing = new WeakMap<AiClient, Map<string, Promise<void>>>();
+const cache = new WeakMap<AiClient, Map<string, { expires: number; result: RetrievedChunk[] }>>();
+function hash(value: string) {
+  return createHash('sha256').update(value).digest('hex');
+}
 const DEFAULT_TOP_K = 6;
 // A much looser floor than a cosine-only pipeline would use (this used
 // to be 0.5). BM25 now shares the job of ruling out irrelevant chunks —
@@ -46,9 +52,7 @@ const MIN_SIMILARITY = 0.15;
  * raw scores — see reciprocal-rank-fusion.ts for why) gets both without
  * either one's blind spot dominating.
  *
- * Both halves are computed in application code rather than in the
- * database — see the comment on SiteChunk in schema.prisma for why
- * that's a deliberate choice at this scale rather than a shortcut.
+ * Vector scoring runs in Postgres when pgvector is already available.
  */
 export class RetrievalService {
   constructor(
@@ -64,6 +68,20 @@ export class RetrievalService {
    * site and ChatService falls back to the full-page prompt.
    */
   async ensureIndexed(site: IndexableSite): Promise<void> {
+    const jobs = indexing.get(this.aiClient) ?? new Map<string, Promise<void>>();
+    indexing.set(this.aiClient, jobs);
+    const key = site.id + ':' + hash(site.markdown);
+    const running = jobs.get(key);
+    if (running) return running;
+    const job = this.index(site);
+    jobs.set(key, job);
+    try {
+      await job;
+    } finally {
+      jobs.delete(key);
+    }
+  }
+  private async index(site: IndexableSite) {
     if (await this.repository.hasChunks(site.id)) return;
 
     const chunks = chunkMarkdown(site.markdown);
@@ -82,6 +100,7 @@ export class RetrievalService {
         content: chunk.content,
         embedding: embeddings[i] ?? [],
       })),
+      site.markdown,
     );
   }
 
@@ -103,21 +122,49 @@ export class RetrievalService {
     question: string,
     topK: number = DEFAULT_TOP_K,
   ): Promise<RetrievedChunk[]> {
-    const allChunks = await this.repository.findBySiteIds(siteIds);
-    if (allChunks.length === 0) return [];
+    if (!siteIds.length || topK <= 0) return [];
+    const revision = await this.repository.revision?.(siteIds);
+    if (revision === '') return [];
+    if (!revision) return this.rank(siteIds, question, topK);
+    const key = hash(JSON.stringify([siteIds, revision, question, topK]));
+    const entries =
+      cache.get(this.aiClient) ?? new Map<string, { expires: number; result: RetrievedChunk[] }>();
+    cache.set(this.aiClient, entries);
+    const hit = entries.get(key);
+    if (hit && hit.expires > Date.now()) return hit.result;
+    const result = await this.rank(siteIds, question, topK);
+    if (result.length) {
+      for (const [old, value] of entries) if (value.expires <= Date.now()) entries.delete(old);
+      if (entries.size >= 64) entries.delete(entries.keys().next().value!);
+      entries.set(key, { expires: Date.now() + 60000, result });
+    }
+    return result;
+  }
 
+  private async rank(siteIds: string[], question: string, topK: number): Promise<RetrievedChunk[]> {
+    const allChunks = this.repository.scoreInDatabase
+      ? undefined
+      : await this.repository.findBySiteIds(siteIds);
+    if (allChunks?.length === 0) return [];
     const [questionEmbedding] = await this.aiClient.embedTexts({
       texts: [question],
       taskType: 'RETRIEVAL_QUERY',
     });
     if (!questionEmbedding) return [];
-
-    const candidates = allChunks
-      .map((chunk) => ({
-        chunk,
-        similarity: cosineSimilarity(questionEmbedding, chunk.embedding),
-      }))
-      .filter((c) => c.similarity >= MIN_SIMILARITY);
+    const scored = await this.repository.scoreInDatabase?.(
+      siteIds,
+      questionEmbedding,
+      MIN_SIMILARITY,
+    );
+    const candidates = scored
+      ? scored.map((chunk) => ({ chunk, similarity: chunk.similarity }))
+      : (allChunks ?? (await this.repository.findBySiteIds(siteIds)))
+          .filter((chunk) => chunk.embedding.length === questionEmbedding.length)
+          .map((chunk) => ({
+            chunk,
+            similarity: cosineSimilarity(questionEmbedding, chunk.embedding),
+          }))
+          .filter((c) => c.similarity >= MIN_SIMILARITY);
     if (candidates.length === 0) return [];
 
     const bm25Scores = scoreBm25(

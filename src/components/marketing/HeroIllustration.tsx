@@ -43,7 +43,13 @@ export const EXAMPLES = [
 
 const STAGES = ['Link', 'Read', 'Answer'];
 
-export function HeroIllustration({ example }: { example: (typeof EXAMPLES)[number] }) {
+export function HeroIllustration({
+  example,
+  onAdvance,
+}: {
+  example: (typeof EXAMPLES)[number];
+  onAdvance?: () => void;
+}) {
   const reduced = useReducedMotion();
   const [stage, setStage] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -66,6 +72,14 @@ export function HeroIllustration({ example }: { example: (typeof EXAMPLES)[numbe
     const timer = window.setTimeout(() => setStage(stage + 1), stage === 0 ? 1250 : 1400);
     return () => window.clearTimeout(timer);
   }, [playing, stage, replay]);
+
+  useEffect(() => {
+    if (!playing || stage !== 2 || !onAdvance) return;
+    const timeout = window.setTimeout(() => {
+      if (!document.hidden && !terminal.current?.contains(document.activeElement)) onAdvance();
+    }, 7000);
+    return () => clearTimeout(timeout);
+  }, [playing, stage, onAdvance]);
 
   return (
     <section

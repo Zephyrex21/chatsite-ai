@@ -65,47 +65,71 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'A "url" string field is required.' }, { status: 400 });
   }
 
-  try {
-    const scraperProvider = resolveRequestScraperProvider(request, defaultFirecrawlProvider);
-    const scrapingService = new ScrapingService(scraperProvider, scrapedSiteRepository);
-
-    const site = await scrapingService.scrapeUrl(url);
+  const address = url;
+  async function prepare(emit?: (event: object) => void) {
+    const provider = resolveRequestScraperProvider(request, defaultFirecrawlProvider);
+    const scraper = new ScrapingService(provider, scrapedSiteRepository);
+    emit?.({ stage: 'reading' });
+    const site = await scraper.scrapeUrl(address);
+    request.signal.throwIfAborted();
+    emit?.({ stage: 'indexing', cached: site.fromCache, words: site.wordCount });
     void usageEventRepository
       .logFirecrawlScrape(site.fromCache)
       .catch((err) => logger.warn('usage.log_failed', { error: String(err) }));
-    const chatSession = await chatService.createSession(site.id, userId);
-
-    // Bring-your-own-key applies to both providers here, not just
-    // /api/chat's Gemini-only case — scrapeUrl() above already used
-    // whichever Firecrawl key was resolved, and the two calls below are
-    // real Gemini calls that should honor the same preference. Neither
-    // SuggestionService.getOrGenerate() nor RetrievalService.ensureIndexed()
-    // ever throws (both are fail-soft by design), so no extra try/catch
-    // is needed at this call site — a failure in either just means fewer
-    // suggestion chips or a fallback to the full-page prompt later,
-    // never a broken session.
-    const requestAiClient = resolveRequestAiClient(request, defaultAiClient);
-    const suggestionService = new SuggestionService(requestAiClient, scrapedSiteRepository);
-    const retrievalService = new RetrievalService(requestAiClient, chunkRepository);
-
-    const [suggestedQuestions] = await Promise.all([
-      suggestionService.getOrGenerate(site),
-      retrievalService.ensureIndexed(site),
-    ]);
-
-    logger.info('chat_session.created', { sessionId: chatSession.id, url, hasUser: !!userId });
-
-    return NextResponse.json({
-      sessionId: chatSession.id,
-      site: { url: site.url, title: site.title },
-      suggestedQuestions,
+    const ai = resolveRequestAiClient(request, defaultAiClient);
+    const questions = new SuggestionService(ai, scrapedSiteRepository)
+      .getOrGenerate(site)
+      .catch(() => []);
+    await new RetrievalService(ai, chunkRepository).ensureIndexed(site);
+    request.signal.throwIfAborted();
+    emit?.({ stage: 'opening' });
+    const chat = await chatService.createSession(site.id, userId);
+    logger.info('chat_session.created', { sessionId: chat.id, hasUser: !!userId });
+    const payload = { sessionId: chat.id, site: { url: site.url, title: site.title } };
+    // Hand off the session immediately. Suggestions can still be running.
+    emit?.({ chat: { ...payload, suggestedQuestions: site.suggestedQuestions } });
+    const suggestedQuestions = await questions;
+    emit?.({ questions: suggestedQuestions });
+    return { ...payload, suggestedQuestions };
+  }
+  function describe(err: unknown) {
+    if (err instanceof ScraperError) return { error: err.message, code: err.code };
+    logger.error('chat_session.unexpected_error', err);
+    return { error: 'Could not prepare this page. Please try again.' };
+  }
+  if (request.headers.get('accept')?.includes('application/x-ndjson')) {
+    const encoder = new TextEncoder();
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        function emit(event: object) {
+          if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
+        }
+        try {
+          await prepare(emit);
+        } catch (err) {
+          if (!cancelled && !request.signal.aborted) emit(describe(err));
+        } finally {
+          if (!cancelled) controller.close();
+        }
+      },
+      cancel() {
+        cancelled = true;
+      },
     });
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'application/x-ndjson; charset=utf-8',
+        'Cache-Control': 'private, no-store, no-transform',
+        'X-Accel-Buffering': 'no',
+        Vary: 'Accept',
+      },
+    });
+  }
+  try {
+    return NextResponse.json(await prepare());
   } catch (err) {
-    if (err instanceof ScraperError) {
-      return NextResponse.json({ error: err.message, code: err.code }, { status: 502 });
-    }
-    logger.error('chat_session.unexpected_error', err, { url });
-    return NextResponse.json({ error: 'An unexpected error occurred.' }, { status: 500 });
+    return NextResponse.json(describe(err), { status: err instanceof ScraperError ? 502 : 500 });
   }
 }
 

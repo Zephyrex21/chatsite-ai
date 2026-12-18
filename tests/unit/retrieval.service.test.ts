@@ -259,3 +259,22 @@ describe('RetrievalService.retrieveRelevantChunks', () => {
     expect(result[0]?.content).toContain('refund policy');
   });
 });
+
+it('reuses repeated retrievals but invalidates results for a rebuilt index', async () => {
+  const ai = new FakeAiClient([[1, 0]]);
+  let revision = 'first';
+  const repo = Object.assign(new FakeSiteChunkRepository(), { revision: async () => revision });
+  repo.chunksBySite.set('a', [
+    { id: '1', siteId: 'a', index: 0, content: 'before', embedding: [1, 0] },
+  ]);
+  const service = new RetrievalService(ai, repo);
+  await service.retrieveRelevantChunks(['a'], 'q');
+  expect((await service.retrieveRelevantChunks(['a'], 'q'))[0]?.content).toBe('before');
+  expect(ai.embedCalls).toHaveLength(1);
+  revision = 'second';
+  repo.chunksBySite.set('a', [
+    { id: '2', siteId: 'a', index: 0, content: 'after', embedding: [1, 0] },
+  ]);
+  expect((await service.retrieveRelevantChunks(['a'], 'q'))[0]?.content).toBe('after');
+  expect(ai.embedCalls).toHaveLength(2);
+});

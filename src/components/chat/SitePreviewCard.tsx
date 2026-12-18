@@ -1,30 +1,37 @@
-import { Globe } from 'lucide-react';
-import { Card } from '@/components/ui/Card';
+import { Globe2 } from 'lucide-react';
+import { SiteIcon } from './SiteIcon';
 
-interface SitePreviewCardProps {
+export function SitePreviewCard({
+  url,
+  title,
+  pending = false,
+}: {
   url: string;
   title: string | null;
-}
-
-export function SitePreviewCard({ url, title }: SitePreviewCardProps) {
-  let hostname = url;
-  try {
-    hostname = new URL(url).hostname;
-  } catch {
-    // fall back to showing the raw url string if it's somehow not parseable
-  }
-
+  pending?: boolean;
+}) {
+  const host = URL.canParse(url) ? new URL(url).hostname : url;
   return (
-    <Card variant="raised" className="flex min-w-0 items-center gap-3 p-3.5">
+    <div className="site-banner">
       <div className="feature-icon" aria-hidden="true">
-        <Globe className="h-5 w-5" />
+        {pending ? <Globe2 size={20} /> : <SiteIcon url={url} size={21} />}
       </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-extrabold text-(--clay-text)">{title ?? hostname}</p>
-        <p className="truncate text-sm text-(--clay-text-muted)" title={url}>
-          {hostname}
+      <div className="min-w-0">
+        <p className="truncate text-sm font-extrabold" title={title || host}>
+          {title || host}
         </p>
+        <div className="flex items-center gap-2 text-xs text-(--clay-text-muted)">
+          {!pending && (
+            <span className="inline-flex shrink-0 items-center gap-1 text-(--clay-success)">
+              <i className="size-1.5 rounded-full bg-current" />
+              Ready
+            </span>
+          )}
+          <span className="truncate" title={url}>
+            {host}
+          </span>
+        </div>
       </div>
-    </Card>
+    </div>
   );
 }

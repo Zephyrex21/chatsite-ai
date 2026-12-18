@@ -48,6 +48,12 @@ export async function POST(
   }
 
   try {
+    if (request.method === 'DELETE') {
+      const revoked = await new PrismaChatSessionRepository().revokeShare(sessionId, userId);
+      return revoked
+        ? new Response(null, { status: 204 })
+        : NextResponse.json({ error: 'Chat not found.' }, { status: 404 });
+    }
     const slug = await chatService.enableSharing(sessionId, userId);
     logger.info('chat_session.shared', { sessionId });
     return NextResponse.json({ shareSlug: slug, shareUrl: `/share/${slug}` });
@@ -59,3 +65,5 @@ export async function POST(
     return NextResponse.json({ error: 'An unexpected error occurred.' }, { status: 500 });
   }
 }
+
+export { POST as DELETE };

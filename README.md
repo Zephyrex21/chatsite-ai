@@ -7,8 +7,8 @@ Try a summary, a plain-language explanation, or a quiz. You can copy an
 answer with its sources and search your saved chats after signing in.
 
 [![CI](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-360%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
-[![Coverage](https://img.shields.io/badge/line%20coverage-89.74%25-brightgreen)](docs/case-study.md#testing-philosophy)
+[![Tests](https://img.shields.io/badge/tests-368%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
+[![Coverage](https://img.shields.io/badge/line%20coverage-91.9%25-brightgreen)](docs/case-study.md#testing-philosophy)
 [![License](https://img.shields.io/badge/license-MIT-blue)](#)
 
 **[Read the case study →](docs/case-study.md)** — the real story of
@@ -51,7 +51,9 @@ for the system diagram and layer responsibilities.
 Paste a public link and choose **Start chatting**. The workspace opens while ChatSite
 reads the page. You can cancel or retry there. The question box becomes available
 when the page is ready. Answers appear as the model generates them. Use **Stop
-generating** to interrupt a reply.
+generating** to interrupt a reply. **Retry answer** resends an interrupted question.
+Use **Sources** to check the supporting passages and **Tools** to compare pages,
+extract information or explore linked pages. Press `?` for shortcuts.
 
 **Scope note on this phase:** the blueprint's original Phase 5 plan
 included a full Storybook component showcase and a formal Lighthouse
@@ -192,6 +194,8 @@ either configured — but worth setting up to see them in action:
    that header itself, so no other setup is needed once the env var is
    set. Locally, it's safe to leave unset: the route just returns a 401
    for any caller, since there's no cron trigger in `npm run dev`.
+   Each run removes up to 500 expired pages. Pages linked to any conversation
+   are retained, including additional sources.
 
 ### Running tests
 
@@ -321,7 +325,8 @@ hit.
    preview) — it copies a link to your clipboard. Open that link in an
    incognito window: you should see the full conversation, read-only, no
    composer, with a "Start your own conversation" button. Signing out
-   doesn't break this — shared links work for anyone who has them.
+   doesn't break this. Choose **Revoke link** to disable the public URL.
+   Sharing again creates a new link.
 4. Click the **download icon** next to it — you should get a `.md` file
    with the site URL and the full conversation, readable as plain text.
 
@@ -498,7 +503,7 @@ src/
       chat/route.ts                             → POST, streams ChatService.ask()
       chat/session/route.ts                     → POST, composes scraping + chat to start a session
       chat/session/[sessionId]/route.ts         → GET, session details + message history
-      chat/session/[sessionId]/share/route.ts   → POST, enables read-only sharing
+      chat/session/[sessionId]/share/route.ts   → POST enables sharing, DELETE revokes the link
       chat/sessions/route.ts                    → GET, per-user session history (requires auth)
       share/[slug]/route.ts                     → GET, public fetch of a shared conversation
       admin/stats/route.ts                      → GET, usage stats (ADMIN_EMAIL-gated)

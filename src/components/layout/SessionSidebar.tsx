@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { HelpButton } from './ShortcutHelp';
+import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSession, signIn } from 'next-auth/react';
@@ -30,6 +31,10 @@ export function SessionSidebar({
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [reload, setReload] = useState(0);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const generation = useRef(0);
   const filter = query.trim().toLowerCase();
   const matches = sessions?.filter(({ site }) =>
     [site.title, site.url].some((value) => value?.toLowerCase().includes(filter)),
@@ -39,29 +44,54 @@ export function SessionSidebar({
 
   useEffect(() => {
     if (status !== 'authenticated') return;
-
-    let cancelled = false;
-    fetch('/api/chat/sessions')
-      .then((res) => {
-        if (!res.ok) throw new Error('History request failed');
-        return res.json();
-      })
-      .then((data) => {
-        if (!cancelled) {
-          setError(null);
+    const group = ++generation.current;
+    const controller = new AbortController();
+    const timer = setTimeout(
+      async () => {
+        try {
+          const path = '/api/chat/sessions' + (filter ? '?q=' + encodeURIComponent(filter) : '');
+          const response = await fetch(path, { signal: controller.signal });
+          if (!response.ok) throw new Error();
+          const data = await response.json();
+          if (group !== generation.current || controller.signal.aborted) return;
           setSessions(data.sessions ?? []);
+          setCursor(data.nextCursor ?? null);
+          setError(null);
+        } catch {
+          if (!controller.signal.aborted) setError('Could not load your history.');
         }
-      })
-      .catch(() => {
-        if (!cancelled) setError('Could not load your history.');
-      });
-
+      },
+      filter ? 250 : 0,
+    );
     return () => {
-      cancelled = true;
+      controller.abort();
+      clearTimeout(timer);
     };
-    // Re-fetch whenever the active chat changes, so a brand-new session
-    // shows up in the list without needing a manual refresh.
-  }, [status, pathname]);
+  }, [status, pathname, filter, reload]);
+
+  async function more() {
+    if (!cursor || busy) return;
+    const group = generation.current;
+    setBusy(true);
+    try {
+      const response = await fetch(
+        '/api/chat/sessions?' + new URLSearchParams({ cursor, q: filter }),
+      );
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (group !== generation.current) return;
+      setSessions((prev) =>
+        Array.from(
+          new Map([...(prev ?? []), ...data.sessions].map((row) => [row.id, row])).values(),
+        ),
+      );
+      setCursor(data.nextCursor ?? null);
+    } catch {
+      if (group === generation.current) setError('Could not load more chats.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   /**
    * Deletes a session and, since the delete is unconditional once
@@ -127,13 +157,24 @@ export function SessionSidebar({
             </Button>
           </div>
         ) : error ? (
-          <p className="px-1 text-sm text-(--clay-danger)">{error}</p>
+          <p className="px-1 text-sm text-(--clay-danger)">
+            {error}{' '}
+            <button
+              onClick={() => {
+                setError(null);
+                setQuery('');
+                setReload((n) => n + 1);
+              }}
+            >
+              Retry
+            </button>
+          </p>
         ) : sessions === null ? (
           <div className="space-y-2 px-1">
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-10 w-full" />
           </div>
-        ) : sessions.length === 0 ? (
+        ) : sessions.length === 0 && !query ? (
           <p className="px-1 text-sm text-(--clay-text-muted)">
             No conversations yet — paste a URL to start one.
           </p>
@@ -212,9 +253,20 @@ export function SessionSidebar({
                 );
               })}
             </ul>
+            {cursor && (
+              <Button
+                variant="ghost"
+                className="mt-2 w-full text-xs"
+                isLoading={busy}
+                onClick={more}
+              >
+                Load older chats
+              </Button>
+            )}
           </>
         )}
       </div>
+      <HelpButton />
     </aside>
   );
 }

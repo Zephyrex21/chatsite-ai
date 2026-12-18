@@ -129,6 +129,7 @@ export class ChatService {
     question: string,
     requestingUserId?: string | null,
     signal?: AbortSignal,
+    retry = false,
   ): AsyncGenerator<string> {
     if (question.length > ChatService.MAX_QUESTION_LENGTH) {
       throw new ChatError(
@@ -137,7 +138,7 @@ export class ChatService {
       );
     }
 
-    const session = await this.sessionRepository.findWithHistory(sessionId);
+    const session = await this.sessionRepository.findWithHistory(sessionId, 24);
     if (!session) {
       throw new ChatError('SESSION_NOT_FOUND', `No chat session found for id "${sessionId}".`);
     }
@@ -175,7 +176,10 @@ export class ChatService {
           )
         : buildSystemInstruction(session.site);
 
-    const history: ChatTurn[] = session.messages.map((message) => ({
+    const last = session.messages.at(-1);
+    const reuse = retry && last?.role === 'user' && last.content === question;
+    const messages = reuse ? session.messages.slice(0, -1) : session.messages;
+    const history: ChatTurn[] = boundedHistory(messages).map((message) => ({
       role: message.role === 'assistant' ? 'assistant' : 'user',
       content: message.content,
     }));
@@ -184,7 +188,7 @@ export class ChatService {
     // Persist the question before calling the model, so it's not lost if
     // the AI call fails — the user's side of the conversation is always
     // recorded regardless of what happens next.
-    await this.sessionRepository.addMessage(sessionId, 'user', question);
+    if (!reuse) await this.sessionRepository.addMessage(sessionId, 'user', question);
 
     let fullAnswer = '';
     let sources: MessageSource[] = [];
@@ -230,4 +234,18 @@ export class ChatService {
       yield `\u0000${JSON.stringify({ sources })}`;
     }
   }
+}
+
+// Limit both query size and model input. Keep intact recent turns, starting with a question.
+export function boundedHistory<T extends { role: string; content: string }>(messages: T[]) {
+  let start = messages.length,
+    budget = 24000;
+  while (start > 0 && messages.length - start < 24) {
+    const turn = messages[start - 1]!;
+    if (turn.content.length > budget) break;
+    budget -= turn.content.length;
+    start--;
+  }
+  while (start < messages.length && messages[start]?.role !== 'user') start++;
+  return messages.slice(start);
 }

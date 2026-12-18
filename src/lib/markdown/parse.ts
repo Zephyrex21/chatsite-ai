@@ -35,6 +35,7 @@ export type InlineNode =
   | { type: 'citation'; index: number };
 
 export type BlockNode =
+  | { type: 'table'; header: InlineNode[][]; rows: InlineNode[][][] }
   | { type: 'paragraph'; children: InlineNode[] }
   | { type: 'heading'; level: number; children: InlineNode[] }
   | { type: 'codeBlock'; value: string; lang?: string }
@@ -114,6 +115,24 @@ const FENCE_RE = /^```(\w*)\s*$/;
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 const LIST_ITEM_RE = /^\s*([-*]|\d+\.)\s+(.*)$/;
 
+function cells(line: string) {
+  return line
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replaceAll('\\|', '|'));
+}
+function tableStart(lines: string[], i: number) {
+  const first = lines[i] ?? '',
+    divider = lines[i + 1] ?? '';
+  if (!first.includes('|') || !divider.includes('|')) return false;
+  const columns = cells(divider);
+  return (
+    columns.length > 1 &&
+    columns.length === cells(first).length &&
+    columns.every((cell) => /^:?-{3,}:?$/.test(cell))
+  );
+}
 /** Parses a full markdown-lite document into a list of block nodes. */
 export function parseBlocks(text: string): BlockNode[] {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
@@ -146,6 +165,18 @@ export function parseBlocks(text: string): BlockNode[] {
       continue;
     }
 
+    if (tableStart(lines, i)) {
+      const header = cells(line).map(parseInline);
+      const rows: InlineNode[][][] = [];
+      i += 2;
+      while (i < lines.length && lines[i]?.includes('|') && !FENCE_RE.test(lines[i]!.trim())) {
+        const row = cells(lines[i++]!);
+        rows.push(header.map((_, j) => parseInline(row[j] ?? '')));
+      }
+      blocks.push({ type: 'table', header, rows });
+      continue;
+    }
+
     const headingMatch = HEADING_RE.exec(line);
     if (headingMatch) {
       const level = headingMatch[1]?.length ?? 1;
@@ -173,6 +204,7 @@ export function parseBlocks(text: string): BlockNode[] {
     while (i < lines.length) {
       const candidate = lines[i] ?? '';
       if (
+        tableStart(lines, i) ||
         candidate.trim().length === 0 ||
         FENCE_RE.test(candidate.trim()) ||
         HEADING_RE.test(candidate) ||

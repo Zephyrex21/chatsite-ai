@@ -28,14 +28,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
 
   try {
     const session = await chatService.getSharedSession(slug);
-    return NextResponse.json({
-      site: { url: session.site.url, title: session.site.title },
-      messages: session.messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-        sources: m.sources ?? undefined,
-      })),
-    });
+    return NextResponse.json(
+      {
+        site: { url: session.site.url, title: session.site.title },
+        messages: session.messages.map((m) => ({
+          role: m.role,
+          content: m.content,
+          sources: m.sources ?? undefined,
+        })),
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
   } catch (err) {
     if (err instanceof ChatError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 404 });

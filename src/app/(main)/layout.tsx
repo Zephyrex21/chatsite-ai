@@ -6,6 +6,9 @@ import { Header } from '@/components/layout/Header';
 import { SessionSidebar } from '@/components/layout/SessionSidebar';
 
 export default function MainLayout({ children }: { children: ReactNode }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [width, setWidth] = useState(264);
+  const resize = (x: number) => setWidth(Math.min(380, Math.max(220, x)));
   const sidebar = useRef<HTMLDialogElement>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
@@ -33,12 +36,37 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-full flex-1">
-      <div className="hidden w-64 shrink-0 border-r border-(--ui-line) bg-(--ui-sidebar) md:block">
-        <div className="sticky top-0 h-dvh">
-          <SessionSidebar />
+      {!collapsed && (
+        <div
+          id="desktop-history"
+          style={{ width }}
+          className="relative hidden shrink-0 border-r border-(--ui-line) bg-(--ui-sidebar) md:block"
+        >
+          <div className="sticky top-0 h-dvh">
+            <SessionSidebar />
+          </div>
+          <div
+            className="resize-history"
+            role="separator"
+            aria-label="Resize history"
+            aria-orientation="vertical"
+            aria-valuenow={width}
+            aria-valuemin={220}
+            aria-valuemax={380}
+            tabIndex={0}
+            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) resize(e.clientX);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                resize(width + (e.key === 'ArrowRight' ? 16 : -16));
+              }
+            }}
+          />
         </div>
-      </div>
-
+      )}
       <dialog
         ref={sidebar}
         id="mobile-chat-history"
@@ -50,7 +78,12 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       </dialog>
 
       <div className="flex min-h-full min-w-0 flex-1 flex-col">
-        <Header onToggleSidebar={toggleSidebar} sidebarOpen={isSidebarOpen} />
+        <Header
+          collapsed={collapsed}
+          onCollapse={() => setCollapsed(!collapsed)}
+          onToggleSidebar={toggleSidebar}
+          sidebarOpen={isSidebarOpen}
+        />
         {children}
       </div>
     </div>

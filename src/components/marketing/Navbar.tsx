@@ -17,6 +17,7 @@ export function Navbar() {
         <nav aria-label="Main navigation" className="marketing-nav-links">
           <a href="#how-it-works">How it works</a>
           <a href="#features">Features</a>
+          <a href="#faq">FAQ</a>
           <a
             href="https://github.com/Zephyrex21/chatsite-ai"
             target="_blank"

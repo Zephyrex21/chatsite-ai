@@ -36,7 +36,7 @@ export class SuggestionService {
       // in hand; only the *next* person to open this URL pays the cost
       // of regenerating them.
       try {
-        await this.repository.setSuggestedQuestions(site.id, questions);
+        await this.repository.setSuggestedQuestions(site.id, questions, site.markdown);
       } catch {
         // Intentionally swallowed — see comment above.
       }

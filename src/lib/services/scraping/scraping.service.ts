@@ -21,6 +21,9 @@ export interface ScrapeResult {
  * importing Next.js or Prisma directly, so it's fully unit-testable with
  * fakes in place of both.
  */
+// A provider instance identifies a credential scope. Never coalesce a
+// bring-your-own-key request with a request using the server key.
+const inFlight = new WeakMap<ScraperProvider, Map<string, Promise<ScrapeResult>>>();
 export class ScrapingService {
   constructor(
     private readonly provider: ScraperProvider,
@@ -35,6 +38,20 @@ export class ScrapingService {
 
     const url = validation.normalized;
 
+    const jobs = inFlight.get(this.provider) ?? new Map<string, Promise<ScrapeResult>>();
+    inFlight.set(this.provider, jobs);
+    const existing = jobs.get(url);
+    if (existing) return existing;
+    const job = this.load(url);
+    jobs.set(url, job);
+    try {
+      return await job;
+    } finally {
+      jobs.delete(url);
+    }
+  }
+
+  private async load(url: string): Promise<ScrapeResult> {
     const cached = await this.repository.findFreshByUrl(url);
     if (cached) {
       return {

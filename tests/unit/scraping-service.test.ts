@@ -280,3 +280,14 @@ describe('ScrapingService.ingestScrapedContent', () => {
     expect(result.title).toBe('Fresh Title');
   });
 });
+
+it('shares one simultaneous fetch for the same normalized URL and provider', async () => {
+  const url = 'https://example.com/';
+  const provider = new FakeScraperProvider({ url, markdown: 'hi', title: null, wordCount: 1 });
+  const repo = new FakeScrapedSiteRepository();
+  await Promise.all([
+    new ScrapingService(provider, repo).scrapeUrl(url),
+    new ScrapingService(provider, repo).scrapeUrl(url),
+  ]);
+  expect(provider.calls).toHaveLength(1);
+});

@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useCallback, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Link2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Link2, ShieldCheck, Orbit, Grid2X2, AudioLines } from 'lucide-react';
 import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
 import { EXAMPLES, HeroIllustration } from './HeroIllustration';
+
 import { startChat } from '@/lib/chat-start';
+
+const exampleIcons = { NASA: Orbit, 'MDN CSS Grid': Grid2X2, ECHO: AudioLines };
 
 export function Hero() {
   const router = useRouter();
@@ -18,6 +21,13 @@ export function Hero() {
 
   const [sample, setSample] = useState<(typeof EXAMPLES)[number]>(EXAMPLES[0]);
 
+  const nextDemo = useCallback(
+    () =>
+      setSample(
+        (current) => EXAMPLES[(EXAMPLES.indexOf(current) + 1) % EXAMPLES.length] ?? EXAMPLES[0],
+      ),
+    [],
+  );
   useEffect(() => {
     function focusUrl(event: KeyboardEvent) {
       if (
@@ -25,6 +35,7 @@ export function Hero() {
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
+        document.querySelector('dialog[open]') ||
         event.defaultPrevented
       )
         return;
@@ -107,21 +118,25 @@ export function Hero() {
 
           <div className="hero-examples">
             <span>Try a link</span>
-            {EXAMPLES.map((example) => (
-              <button
-                key={example.url}
-                type="button"
-                disabled={isLoading}
-                onClick={() => {
-                  setSample(example);
-                  setUrl(example.url);
-                  setError(null);
-                  inputRef.current?.focus();
-                }}
-              >
-                {example.label}
-              </button>
-            ))}
+            {EXAMPLES.map((example) => {
+              const Icon = exampleIcons[example.label];
+              return (
+                <button
+                  key={example.url}
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => {
+                    setSample(example);
+                    setUrl(example.url);
+                    setError(null);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <Icon size={14} aria-hidden="true" />
+                  {example.label}
+                </button>
+              );
+            })}
           </div>
           <p className="hero-guest-note" aria-live="polite">
             {!isLoading && <ShieldCheck size={15} aria-hidden="true" />}
@@ -129,7 +144,11 @@ export function Hero() {
           </p>
         </div>
 
-        <HeroIllustration key={sample.url} example={sample} />
+        <HeroIllustration
+          key={sample.url}
+          example={sample}
+          onAdvance={url ? undefined : nextDemo}
+        />
       </div>
     </section>
   );

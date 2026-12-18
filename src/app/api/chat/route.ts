@@ -63,7 +63,13 @@ export async function POST(request: Request) {
 
   const abort = new AbortController();
   const signal = AbortSignal.any([request.signal, abort.signal]);
-  const generator = chatService.ask(sessionId, question, userId, signal);
+  const generator = chatService.ask(
+    sessionId,
+    question,
+    userId,
+    signal,
+    typeof body === 'object' && body !== null && 'retry' in body && body.retry === true,
+  );
   const events = request.headers.get('Accept')?.includes('text/event-stream');
   const encoder = new TextEncoder();
   let visibleAnswer = '';

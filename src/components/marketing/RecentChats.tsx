@@ -35,7 +35,7 @@ export function RecentChats() {
     if (status !== 'authenticated') return;
 
     let cancelled = false;
-    fetch('/api/chat/sessions')
+    fetch('/api/chat/sessions?limit=4')
       .then((res) => res.json())
       .then((data) => {
         if (!cancelled) setSessions(data.sessions ?? []);

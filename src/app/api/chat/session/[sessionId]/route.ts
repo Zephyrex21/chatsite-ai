@@ -50,6 +50,7 @@ export async function GET(
 
     return NextResponse.json({
       sessionId: chatSession.id,
+      isShared: chatSession.isShared,
       site: { url: chatSession.site.url, title: chatSession.site.title },
       messages: chatSession.messages.map((m) => ({
         role: m.role,

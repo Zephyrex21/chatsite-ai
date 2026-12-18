@@ -26,7 +26,7 @@ export interface MessageSource {
  */
 export interface ChatSessionRepository {
   create(siteId: string, userId?: string | null): Promise<ChatSessionWithHistory>;
-  findWithHistory(sessionId: string): Promise<ChatSessionWithHistory | null>;
+  findWithHistory(sessionId: string, recent?: number): Promise<ChatSessionWithHistory | null>;
   findByUser(userId: string): Promise<ChatSessionWithHistory[]>;
   addMessage(
     sessionId: string,
@@ -71,11 +71,62 @@ export class PrismaChatSessionRepository implements ChatSessionRepository {
     });
   }
 
-  async findWithHistory(sessionId: string): Promise<ChatSessionWithHistory | null> {
-    return prisma.chatSession.findUnique({
+  async findWithHistory(
+    sessionId: string,
+    recent?: number,
+  ): Promise<ChatSessionWithHistory | null> {
+    const row = await prisma.chatSession.findUnique({
       where: { id: sessionId },
-      include: { ...CHAT_SESSION_INCLUDE, messages: { orderBy: { createdAt: 'asc' } } },
+      include: {
+        ...CHAT_SESSION_INCLUDE,
+        messages: recent
+          ? { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: recent }
+          : { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
     });
+    if (recent) row?.messages.reverse();
+    return row;
+  }
+
+  async summaries(userId: string, limit: number, cursor: string | null, query: string) {
+    const rows = await prisma.chatSession.findMany({
+      where: {
+        userId,
+        ...(query
+          ? {
+              site: {
+                OR: [
+                  { title: { contains: query, mode: 'insensitive' as const } },
+                  { url: { contains: query, mode: 'insensitive' as const } },
+                ],
+              },
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        updatedAt: true,
+        site: { select: { url: true, title: true } },
+        _count: { select: { messages: true } },
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    return {
+      sessions: rows
+        .slice(0, limit)
+        .map(({ _count, ...row }) => ({ ...row, messageCount: _count.messages })),
+      nextCursor: rows.length > limit ? rows[limit - 1]?.id : null,
+    };
+  }
+
+  async revokeShare(sessionId: string, userId: string | null) {
+    const { count } = await prisma.chatSession.updateMany({
+      where: { id: sessionId, OR: [{ userId: null }, { userId }] },
+      data: { shareSlug: null, isShared: false },
+    });
+    return count > 0;
   }
 
   async findByUser(userId: string): Promise<ChatSessionWithHistory[]> {
@@ -161,13 +212,6 @@ export class PrismaChatSessionRepository implements ChatSessionRepository {
   }
 }
 
-/**
- * Short, URL-safe, unguessable-enough slug for a share link. Not a
- * cryptographic secret (share links are meant to be shareable), just
- * long enough that someone can't enumerate other people's conversations.
- */
 function generateShareSlug(): string {
-  return Array.from({ length: 12 }, () =>
-    'abcdefghijklmnopqrstuvwxyz0123456789'.charAt(Math.floor(Math.random() * 36)),
-  ).join('');
+  return crypto.randomUUID().replaceAll('-', '');
 }

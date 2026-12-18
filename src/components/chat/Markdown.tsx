@@ -22,7 +22,7 @@ export function Markdown({ content, sources }: MarkdownProps) {
   const sourcesByIndex = new Map((sources ?? []).map((s) => [s.index, s]));
 
   return (
-    <div className="space-y-2">
+    <div className="answer-markdown space-y-3">
       {blocks.map((block, index) => (
         <Block key={index} block={block} blockKey={`b${index}`} sourcesByIndex={sourcesByIndex} />
       ))}
@@ -40,6 +40,31 @@ function Block({
   sourcesByIndex: Map<number, CitationSource>;
 }) {
   switch (block.type) {
+    case 'table':
+      return (
+        <div className="answer-table" tabIndex={0} role="region" aria-label="Answer table">
+          <table>
+            <thead>
+              <tr>
+                {block.header.map((cell, i) => (
+                  <th scope="col" key={i}>
+                    {renderInline(cell, blockKey + 'h' + i, sourcesByIndex)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map((row, i) => (
+                <tr key={i}>
+                  {row.map((cell, j) => (
+                    <td key={j}>{renderInline(cell, blockKey + i + '-' + j, sourcesByIndex)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
     case 'paragraph':
       return <p>{renderInline(block.children, blockKey, sourcesByIndex)}</p>;
 
@@ -67,7 +92,8 @@ function Block({
 
     case 'codeBlock':
       return (
-        <pre className="overflow-x-auto rounded-(--clay-radius-sm) bg-black/10 p-3 font-mono text-[0.85em] dark:bg-white/10">
+        <pre className="answer-code">
+          {block.lang && <span>{block.lang}</span>}
           <code>{block.value}</code>
         </pre>
       );

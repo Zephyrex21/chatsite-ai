@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useSession, signIn, signOut } from 'next-auth/react';
-import { LogOut, Menu, Terminal } from 'lucide-react';
+import { LogOut, Menu, Terminal, PanelLeft } from 'lucide-react';
 import { Brand } from './Brand';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Button } from '@/components/ui/Button';
@@ -10,9 +10,13 @@ import { ApiKeySettings } from '@/components/settings/ApiKeySettings';
 
 export function Header({
   onToggleSidebar,
+  collapsed,
+  onCollapse,
   sidebarOpen,
 }: {
   onToggleSidebar: () => void;
+  collapsed: boolean;
+  onCollapse: () => void;
   sidebarOpen: boolean;
 }) {
   const { data: session, status } = useSession();
@@ -33,7 +37,18 @@ export function Header({
           <Menu className="h-5 w-5" aria-hidden="true" />
         </Button>
         <Brand className="md:hidden" />
-        <span className="hidden text-sm font-bold md:block">Workspace</span>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={collapsed ? 'Show history' : 'Hide history'}
+          aria-expanded={!collapsed}
+          onClick={onCollapse}
+          className="hidden md:inline-flex"
+        >
+          <PanelLeft size={18} />
+        </Button>
+        {collapsed && <Brand className="hidden md:inline-flex" />}
+        {!collapsed && <span className="hidden text-sm font-bold md:block">Workspace</span>}
       </div>
 
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">

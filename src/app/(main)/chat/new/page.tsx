@@ -1,22 +1,27 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Globe2, RefreshCw } from 'lucide-react';
+import { Globe2, RefreshCw, Check } from 'lucide-react';
 import { ChatComposer } from '@/components/chat/ChatComposer';
 import { SitePreviewCard } from '@/components/chat/SitePreviewCard';
 import { Button } from '@/components/ui/Button';
 import { finishStart, pendingChat, startChat } from '@/lib/chat-start';
 
+const initial = { stage: 'reading' as const };
+const fallback = () => initial;
+const noop = () => () => {};
 export default function OpeningChat() {
   const router = useRouter();
-  const [url] = useState(() => pendingChat()?.url ?? '');
+  const [job, setJob] = useState(pendingChat);
+  const url = job?.url ?? '';
+  const status = useSyncExternalStore(job?.subscribe ?? noop, job?.snapshot ?? fallback, fallback);
+  const steps = ['Read website', 'Prepare sources', 'Open conversation'];
+  const index = status.stage === 'reading' ? 0 : status.stage === 'indexing' ? 1 : 2;
   const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const job = pendingChat();
     if (!job) {
       router.replace('/');
       return;
@@ -34,12 +39,16 @@ export default function OpeningChat() {
     return () => {
       active = false;
     };
-  }, [router, attempt]);
+  }, [router, job]);
 
   return (
     <main className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col gap-6 px-4 pt-6 pb-9 sm:px-7 sm:pt-8">
       {url && (
-        <SitePreviewCard title={error ? 'Page unavailable' : 'Preparing your chat'} url={url} />
+        <SitePreviewCard
+          pending
+          title={error ? 'Page unavailable' : 'Preparing your chat'}
+          url={url}
+        />
       )}
       <div className="my-auto flex flex-col items-center gap-3 py-10 text-center">
         <div className="feature-icon relative mb-2">
@@ -59,9 +68,8 @@ export default function OpeningChat() {
             </p>
             <Button
               onClick={() => {
-                startChat(url);
+                setJob(startChat(url));
                 setError('');
-                setAttempt((n) => n + 1);
               }}
             >
               <RefreshCw size={16} aria-hidden="true" /> Try again
@@ -69,7 +77,27 @@ export default function OpeningChat() {
           </>
         ) : (
           <div role="status">
-            <h1 className="text-2xl font-bold tracking-tight">Reading the page…</h1>
+            <h1 className="text-2xl font-bold tracking-tight">
+              {['Reading the page…', 'Preparing sources…', 'Opening your chat…'][index]}
+            </h1>
+            <ol className="load-steps">
+              {steps.map((step, i) => (
+                <li
+                  key={step}
+                  aria-current={i === index ? 'step' : undefined}
+                  data-complete={i < index}
+                >
+                  <span>{i < index ? <Check size={13} /> : i + 1}</span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+            {status.words !== undefined && (
+              <p className="mt-3 text-xs text-(--clay-text-muted)">
+                {status.words.toLocaleString()} words ·{' '}
+                {status.cached ? 'Cached page' : 'Fresh content'}
+              </p>
+            )}
             <p className="mt-2 text-sm text-(--clay-text-muted)">
               You can ask your first question as soon as the page is ready.
             </p>

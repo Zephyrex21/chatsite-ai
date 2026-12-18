@@ -1,3 +1,4 @@
+import { HelpButton } from '@/components/layout/ShortcutHelp';
 import { ArrowUpRight } from 'lucide-react';
 import { Brand } from '@/components/layout/Brand';
 
@@ -12,6 +13,7 @@ export function Footer() {
         >
           <a href="#how-it-works">How it works</a>
           <a href="#features">Features</a>
+          <HelpButton />
           <a
             href="https://github.com/Zephyrex21/chatsite-ai"
             target="_blank"

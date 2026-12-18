@@ -60,13 +60,12 @@ export class RecrawlService {
       return { siteId: updated.id, url: updated.url, changed: false };
     }
 
-    await this.siteRepository.markContentChanged(updated.id, new Date());
-    // The old chunks were embedded against markdown that no longer
-    // matches this site's current content — clear them so ensureIndexed
-    // (which only (re)indexes a site with *no* chunks) actually rebuilds
-    // them from the fresh markdown, rather than leaving retrieval
-    // permanently searching stale content.
-    await this.chunkRepository.deleteBySiteId(updated.id);
+    // An atomic upsert already cleared the old index. Deleting again here
+    // could erase a newer index prepared by another request in the meantime.
+    if (!this.siteRepository.invalidatesOnChange) {
+      await this.siteRepository.markContentChanged(updated.id, new Date());
+      await this.chunkRepository.deleteBySiteId(updated.id);
+    }
     await this.retrievalService.ensureIndexed({ id: updated.id, markdown: updated.markdown });
 
     return { siteId: updated.id, url: updated.url, changed: true };

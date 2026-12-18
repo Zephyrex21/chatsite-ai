@@ -43,8 +43,9 @@ export function Signal({ playing }: { playing: boolean }) {
     const node = canvas.current;
     const ctx = node?.getContext('2d');
     if (!node || !ctx) return;
+    const compact = window.matchMedia('(max-width: 768px)');
     const resize = new ResizeObserver(() => {
-      const scale = Math.min(window.devicePixelRatio, 2);
+      const scale = Math.min(window.devicePixelRatio, compact.matches ? 1.5 : 2);
       node.width = Math.round(node.clientWidth * scale);
       node.height = Math.round(node.clientHeight * scale);
       drawSignal(ctx, elapsed.current, dark);
@@ -52,18 +53,25 @@ export function Signal({ playing }: { playing: boolean }) {
     resize.observe(node);
     let frame = 0;
     let last = performance.now();
-    if (playing) {
-      const animate = (now: number) => {
-        if (now - last >= 1000 / 30) {
-          elapsed.current += Math.min(now - last, 80) / 1000;
-          drawSignal(ctx, elapsed.current, dark);
-          last = now;
-        }
+    function visibility() {
+      if (document.hidden) cancelAnimationFrame(frame);
+      else if (playing) {
+        last = performance.now();
         frame = requestAnimationFrame(animate);
-      };
-      frame = requestAnimationFrame(animate);
+      }
     }
+    const animate = (now: number) => {
+      if (now - last >= 1000 / (compact.matches ? 20 : 30) - 1) {
+        elapsed.current += Math.min(now - last, 80) / 1000;
+        drawSignal(ctx, elapsed.current, dark);
+        last = now;
+      }
+      frame = requestAnimationFrame(animate);
+    };
+    visibility();
+    document.addEventListener('visibilitychange', visibility);
     return () => {
+      document.removeEventListener('visibilitychange', visibility);
       resize.disconnect();
       cancelAnimationFrame(frame);
     };

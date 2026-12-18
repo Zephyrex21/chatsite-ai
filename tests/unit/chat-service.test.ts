@@ -689,3 +689,24 @@ describe('ChatService', () => {
     });
   });
 });
+
+it('reuses an unanswered question on retry without feeding it to the model twice', async () => {
+  const ai = new FakeAiClient(['ok']);
+  const repo = new FakeChatSessionRepository();
+  const session = await repo.create('site-1');
+  await repo.addMessage(session.id, 'user', 'question');
+  await collect(new ChatService(ai, repo).ask(session.id, 'question', null, undefined, true));
+  expect(ai.receivedParams[0]?.history).toEqual([]);
+  expect(repo.addedMessages.map((m) => m.role)).toEqual(['user', 'assistant']);
+});
+
+it('bounds the context for long sessions without losing stored turns', async () => {
+  const ai = new FakeAiClient(['ok']);
+  const repo = new FakeChatSessionRepository();
+  const session = await repo.create('site-1');
+  for (let i = 0; i < 40; i++)
+    await repo.addMessage(session.id, i % 2 ? 'assistant' : 'user', 'x'.repeat(3000));
+  await collect(new ChatService(ai, repo).ask(session.id, 'question'));
+  expect(ai.receivedParams[0]?.history).toHaveLength(8);
+  expect(repo.addedMessages).toHaveLength(42);
+});

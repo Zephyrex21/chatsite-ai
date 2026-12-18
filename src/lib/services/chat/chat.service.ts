@@ -3,6 +3,7 @@ import { AiError, type AiClient, type ChatTurn } from '@/lib/ai/types';
 import type {
   ChatSessionRepository,
   ChatSessionWithHistory,
+  CreatedSession,
   MessageSource,
 } from '@/lib/repositories/chat-session.repository';
 import type { RetrievalService, RetrievedChunk } from '@/lib/rag/retrieval.service';
@@ -41,7 +42,7 @@ export class ChatService {
     private readonly retrievalService?: RetrievalService,
   ) {}
 
-  async createSession(siteId: string, userId?: string | null): Promise<ChatSessionWithHistory> {
+  async createSession(siteId: string, userId?: string | null): Promise<CreatedSession> {
     return this.sessionRepository.create(siteId, userId);
   }
 

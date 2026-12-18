@@ -42,6 +42,7 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   sources?: CitationSource[];
+  interrupted?: boolean;
 }
 
 interface AdditionalSource {
@@ -144,6 +145,8 @@ function Conversation({ sessionId }: { sessionId: string }) {
         if (!cancelled) {
           setSession(data);
           setMessages(data.messages ?? []);
+          const last: Message | undefined = data.messages?.at(-1);
+          setRetryQuestion(last?.role === 'user' ? last.content : null);
         }
       } catch {
         if (!cancelled) setLoadError('Could not reach the server. Check your connection.');
@@ -206,10 +209,12 @@ function Conversation({ sessionId }: { sessionId: string }) {
     setAskError(null);
     setIsAsking(true);
     setMessages((prev) => {
-      const last = prev.at(-1);
+      // Keep partial text readable after Stop, then replace it in place on retry.
+      const history = retry && prev.at(-1)?.interrupted ? prev.slice(0, -1) : prev;
+      const last = history.at(-1);
       const reuse = retry && last?.role === 'user' && last.content === question;
       return [
-        ...prev,
+        ...history,
         ...(reuse ? [] : [{ role: 'user' as const, content: question }]),
         { role: 'assistant', content: '' },
       ];
@@ -239,8 +244,13 @@ function Conversation({ sessionId }: { sessionId: string }) {
       await display.drain();
       replaceAnswer(answer.content, answer.sources);
     } catch (err) {
-      if (received) replaceAnswer(received);
-      else setMessages((prev) => prev.slice(0, -1));
+      if (received) {
+        const partial = received;
+        setMessages((prev) => [
+          ...prev.slice(0, -1),
+          { role: 'assistant', content: partial, interrupted: true },
+        ]);
+      } else setMessages((prev) => prev.slice(0, -1));
       setRetryQuestion(question);
       if (!request.signal.aborted) {
         setAskError(

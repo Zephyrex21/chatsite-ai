@@ -9,6 +9,10 @@ export type ChatSessionWithHistory = Prisma.ChatSessionGetPayload<{
   };
 }>;
 
+// Session creation already has page metadata and a new chat has no history.
+// Avoid fetching the page body and two empty relations inside the insert.
+export type CreatedSession = Pick<ChatSessionWithHistory, 'id' | 'userId' | 'siteId'>;
+
 /** What a citation lookup needs from an assistant message's `sources` JSON column. */
 export interface MessageSource {
   index: number;
@@ -25,7 +29,7 @@ export interface MessageSource {
  * in-memory fake instead of a real database.
  */
 export interface ChatSessionRepository {
-  create(siteId: string, userId?: string | null): Promise<ChatSessionWithHistory>;
+  create(siteId: string, userId?: string | null): Promise<CreatedSession>;
   findWithHistory(sessionId: string, recent?: number): Promise<ChatSessionWithHistory | null>;
   findByUser(userId: string): Promise<ChatSessionWithHistory[]>;
   addMessage(
@@ -64,10 +68,10 @@ const CHAT_SESSION_INCLUDE = {
 } as const;
 
 export class PrismaChatSessionRepository implements ChatSessionRepository {
-  async create(siteId: string, userId?: string | null): Promise<ChatSessionWithHistory> {
+  async create(siteId: string, userId?: string | null): Promise<CreatedSession> {
     return prisma.chatSession.create({
       data: { siteId, userId: userId ?? null },
-      include: { ...CHAT_SESSION_INCLUDE, messages: true },
+      select: { id: true, userId: true, siteId: true },
     });
   }
 

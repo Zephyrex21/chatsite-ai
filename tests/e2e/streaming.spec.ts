@@ -74,7 +74,7 @@ test('renders the first answer while the network is still open and can stop the 
               push({ type: 'done' });
               controller.close();
             },
-            { once: true },
+            { once: true, signal: init?.signal ?? undefined },
           );
           init?.signal?.addEventListener('abort', () =>
             controller.error(new DOMException('Cancelled', 'AbortError')),
@@ -99,4 +99,10 @@ test('renders the first answer while the network is still open and can stop the 
   await page.getByRole('button', { name: 'Stop generating' }).click();
   await expect(composer).toBeEnabled();
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry answer' }).click();
+  await expect(page.getByText('First words', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('Tell me more.', { exact: true })).toHaveCount(1);
+  await page.evaluate(() => window.dispatchEvent(new Event('releaseAnswer')));
+  await expect(page.getByText('First words and last words.')).toHaveCount(2);
+  await expect(composer).toBeEnabled();
 });

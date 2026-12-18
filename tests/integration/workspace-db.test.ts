@@ -26,6 +26,7 @@ describe.skipIf(
       sites.upsert(page()),
     ]);
     const session = await chats.create(a.id);
+    expect(session).toEqual({ id: expect.any(String), siteId: a.id, userId: null });
     await chats.addMessage(session.id, 'user', 'Hello');
     await chats.addSource(session.id, b.id);
     await prisma.scrapedSite.updateMany({

@@ -128,7 +128,7 @@ export function CitationPanelProvider({ children }: { children: ReactNode }) {
               <span className="text-xs text-(--clay-text-muted)">{matchPercent}% match</span>
             </div>
 
-            <div className="flex-1 overflow-y-auto rounded-(--clay-radius-md) bg-black/5 p-4 text-sm leading-relaxed whitespace-pre-wrap text-(--clay-text) dark:bg-white/5">
+            <div className="min-h-0 overflow-y-auto rounded-(--clay-radius-md) border border-(--ui-line) bg-(--ui-field) p-4 text-sm leading-relaxed whitespace-pre-wrap text-(--clay-text)">
               &ldquo;{active.snippet}&rdquo;
             </div>
 

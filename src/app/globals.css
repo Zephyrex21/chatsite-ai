@@ -80,7 +80,6 @@ button:not(:disabled) {
 }
 
 .brand {
-  display: inline-flex;
   align-items: center;
   gap: 8px;
   width: fit-content;

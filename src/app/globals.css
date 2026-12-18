@@ -892,3 +892,21 @@ dialog[open] {
     color: CanvasText;
   }
 }
+
+.streaming-answer > div > :last-child:not(ol, ul, pre)::after,
+.streaming-answer > div > :is(ol, ul):last-child > li:last-child::after {
+  content: '';
+  display: inline-block;
+  width: 0.4em;
+  height: 0.95em;
+  margin-left: 0.2em;
+  vertical-align: -0.09em;
+  background: var(--clay-primary);
+  border-radius: 2px;
+  animation: cursor-pulse 0.85s ease-in-out infinite alternate;
+}
+@keyframes cursor-pulse {
+  to {
+    opacity: 0.3;
+  }
+}

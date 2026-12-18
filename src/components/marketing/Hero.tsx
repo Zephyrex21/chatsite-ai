@@ -7,8 +7,7 @@ import { ArrowRight, Link2, ShieldCheck } from 'lucide-react';
 import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
 import { EXAMPLES, HeroIllustration } from './HeroIllustration';
-import { withUserGeminiKeyHeader } from '@/lib/user-gemini-key';
-import { withUserFirecrawlKeyHeader } from '@/lib/user-firecrawl-key';
+import { startChat } from '@/lib/chat-start';
 
 export function Hero() {
   const router = useRouter();
@@ -41,7 +40,7 @@ export function Hero() {
     return () => window.removeEventListener('keydown', focusUrl);
   }, []);
 
-  async function handleSubmit(event: FormEvent) {
+  function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (isLoading) return;
     setError(null);
@@ -58,31 +57,8 @@ export function Hero() {
       return;
     }
     setIsLoading(true);
-    try {
-      const response = await fetch('/api/chat/session', {
-        method: 'POST',
-        headers: withUserFirecrawlKeyHeader(
-          withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
-        ),
-        body: JSON.stringify({ url: address }),
-      });
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok || typeof data?.sessionId !== 'string') {
-        setError(
-          typeof data?.error === 'string'
-            ? data.error
-            : 'ChatSite couldn’t start this chat. Try again in a moment.',
-        );
-        setIsLoading(false);
-        return;
-      }
-
-      router.push(`/chat/${data.sessionId}`);
-    } catch {
-      setError('Could not reach the server. Check your connection and try again.');
-      setIsLoading(false);
-    }
+    startChat(address);
+    router.push('/chat/new');
   }
 
   return (
@@ -110,6 +86,7 @@ export function Hero() {
                 type="text"
                 aria-keyshortcuts="/"
                 inputMode="url"
+                onFocus={() => router.prefetch('/chat/new')}
                 autoComplete="url"
                 placeholder="Paste a link or type a URL"
                 value={url}
@@ -123,7 +100,7 @@ export function Hero() {
               />
             </div>
             <Button type="submit" isLoading={isLoading} className="hero-submit">
-              {isLoading ? 'Reading page…' : 'Start chatting'}
+              {isLoading ? 'Opening chat…' : 'Start chatting'}
               {!isLoading && <ArrowRight className="size-4" aria-hidden="true" />}
             </Button>
           </form>
@@ -148,9 +125,7 @@ export function Hero() {
           </div>
           <p className="hero-guest-note" aria-live="polite">
             {!isLoading && <ShieldCheck size={15} aria-hidden="true" />}
-            {isLoading
-              ? 'Reading and indexing the page can take a moment.'
-              : 'No account needed to start.'}
+            {isLoading ? 'Opening your chat…' : 'No account needed to start.'}
           </p>
         </div>
 

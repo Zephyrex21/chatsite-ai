@@ -1,3 +1,4 @@
+import { encodeEvent } from '@/lib/answer-stream';
 import { auth } from '@/auth';
 import { ChatService } from '@/lib/services/chat/chat.service';
 import { ChatError, type ChatErrorCode } from '@/lib/services/chat/types';
@@ -60,77 +61,90 @@ export async function POST(request: Request) {
     new RetrievalService(aiClient, chunkRepository),
   );
 
-  const generator = chatService.ask(sessionId, question, userId);
+  const abort = new AbortController();
+  const signal = AbortSignal.any([request.signal, abort.signal]);
+  const generator = chatService.ask(sessionId, question, userId, signal);
+  const events = request.headers.get('Accept')?.includes('text/event-stream');
+  const encoder = new TextEncoder();
+  let visibleAnswer = '';
+  let started = false;
+  let cancelled = false;
 
-  // Prime the generator once *before* returning a streaming Response. The
-  // session-lookup failure (or an immediate AI failure) happens before the
-  // first `yield` inside ChatService.ask(), so this lets us return a real
-  // HTTP error status for that case instead of a 200 stream that silently
-  // contains an error message in its body.
-  let first: IteratorResult<string>;
-  try {
-    first = await generator.next();
-  } catch (err) {
-    if (err instanceof ChatError) {
-      if (err.code === 'AI_ERROR') {
-        // Unlike SESSION_NOT_FOUND/INVALID_INPUT (routine client-input
-        // cases, logged as warn below), an AI_ERROR means the Gemini call
-        // itself failed — a real backend problem worth error-level
-        // logging and a Sentry report. `err.cause` carries the actual
-        // underlying SDK error (status code, message) that produced the
-        // deliberately generic user-facing message; logging only
-        // `err.message` here would silently throw that root cause away.
-        logger.error('chat.ai_failed', err.cause ?? err, { sessionId, code: err.code });
-      } else {
-        logger.warn('chat.failed', { sessionId, code: err.code, message: err.message });
+  // Preserve early HTTP errors for older clients. The web app opts into
+  // SSE and receives a start event before retrieval or model generation.
+  if (!events) {
+    try {
+      const first = await generator.next();
+      if (!first.done) visibleAnswer = first.value;
+    } catch (err) {
+      if (err instanceof ChatError) {
+        if (err.code === 'AI_ERROR')
+          logger.error('chat.ai_failed', err.cause ?? err, { sessionId });
+        return jsonError(err.message, statusForChatError(err.code), err.code);
       }
-      return jsonError(err.message, statusForChatError(err.code), err.code);
+      logger.error('chat.unexpected_error', err, { sessionId });
+      return jsonError('An unexpected error occurred.', 500);
     }
-    logger.error('chat.unexpected_error', err, { sessionId });
-    return jsonError('An unexpected error occurred.', 500);
   }
 
-  const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let fullAnswer = '';
+    start(controller) {
+      if (events) controller.enqueue(encoder.encode(encodeEvent({ type: 'start' })));
+      else if (visibleAnswer) controller.enqueue(encoder.encode(visibleAnswer));
+    },
+    async pull(controller) {
       try {
-        if (!first.done && first.value) {
-          controller.enqueue(encoder.encode(first.value));
-          fullAnswer += first.value;
+        const { done, value } = await generator.next();
+        if (cancelled) return;
+        if (done) {
+          if (events) controller.enqueue(encoder.encode(encodeEvent({ type: 'done' })));
+          controller.close();
+          logger.info('chat.completed', { sessionId });
+          void usageEventRepository
+            .logGeminiChat(estimateTokens(visibleAnswer))
+            .catch((err) => logger.warn('usage.log_failed', { error: String(err) }));
+          return;
         }
-        for await (const chunk of generator) {
-          controller.enqueue(encoder.encode(chunk));
-          fullAnswer += chunk;
+        const metadata = value.startsWith('\u0000');
+        if (!metadata) {
+          if (!started) logger.info('chat.first_text', { sessionId });
+          started = true;
+          visibleAnswer += value;
         }
-        logger.info('chat.completed', { sessionId });
-        // Fire-and-forget — see UsageEventRepository's doc comment for
-        // why this is an estimate, not Gemini's own reported token
-        // count. Strips the trailing NUL-prefixed citation payload
-        // first (that's our own generated metadata, not model output)
-        // and — a known undercount, not a bug — doesn't include the
-        // system/context prompt ChatService builds internally, which
-        // this route never sees. A failure to log usage should never
-        // affect the response the person actually asked for.
-        const visibleAnswer = fullAnswer.split('\u0000')[0] ?? fullAnswer;
-        void usageEventRepository
-          .logGeminiChat(estimateTokens(question, visibleAnswer))
-          .catch((err) => logger.warn('usage.log_failed', { error: String(err) }));
+        const payload = !events
+          ? value
+          : metadata
+            ? encodeEvent({ type: 'sources', sources: JSON.parse(value.slice(1)).sources })
+            : encodeEvent({ type: 'delta', text: value });
+        controller.enqueue(encoder.encode(payload));
       } catch (err) {
+        if (cancelled) return;
         logger.error('chat.stream_interrupted', err, { sessionId });
+        const message =
+          !started && err instanceof ChatError
+            ? err.message
+            : 'The response was interrupted. Please try asking again.';
         controller.enqueue(
-          encoder.encode('\n\n[The response was interrupted. Please try asking again.]'),
+          encoder.encode(
+            events ? encodeEvent({ type: 'error', message }) : '\n\n[' + message + ']',
+          ),
         );
-      } finally {
         controller.close();
       }
+    },
+    async cancel() {
+      cancelled = true;
+      abort.abort();
+      await generator.return(undefined);
     },
   });
 
   return new Response(stream, {
     headers: {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Cache-Control': 'no-cache',
+      'Content-Type': events ? 'text/event-stream; charset=utf-8' : 'text/plain; charset=utf-8',
+      'Cache-Control': 'private, no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+      Vary: 'Accept',
     },
   });
 }

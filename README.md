@@ -7,8 +7,8 @@ Try a summary, a plain-language explanation, or a quiz. You can copy an
 answer with its sources and search your saved chats after signing in.
 
 [![CI](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Zephyrex21/chatsite-ai/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-352%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
-[![Coverage](https://img.shields.io/badge/coverage-98%25-brightgreen)](docs/case-study.md#testing-philosophy)
+[![Tests](https://img.shields.io/badge/tests-360%20passing-brightgreen)](docs/case-study.md#testing-philosophy)
+[![Coverage](https://img.shields.io/badge/line%20coverage-89.74%25-brightgreen)](docs/case-study.md#testing-philosophy)
 [![License](https://img.shields.io/badge/license-MIT-blue)](#)
 
 **[Read the case study →](docs/case-study.md)** — the real story of
@@ -48,7 +48,10 @@ for the system diagram and layer responsibilities.
 
 ### Try the full app in a browser
 
-With `.env.local` fully set up (see the setup steps below) and `npm run dev` running, visit `http://localhost:3000` — paste a real URL, hit "Start chatting," and you land on a live chat screen for that page, streaming answers as they generate. This is the actual product now, not just API endpoints.
+Paste a public link and choose **Start chatting**. The workspace opens while ChatSite
+reads the page. You can cancel or retry there. The question box becomes available
+when the page is ready. Answers appear as the model generates them. Use **Stop
+generating** to interrupt a reply.
 
 **Scope note on this phase:** the blueprint's original Phase 5 plan
 included a full Storybook component showcase and a formal Lighthouse
@@ -258,7 +261,11 @@ curl -X POST http://localhost:3000/api/chat/session \
 ```
 
 This returns a `sessionId` — copy it into the next command, then ask a
-question. The response streams back as plain text:
+question. The browser sends `Accept: text/event-stream` and consumes JSON events
+over the POST response. A `start` event precedes retrieval, `delta` carries text,
+and optional `sources` supply citations. A successful stream ends with `done`.
+An `error` event or a disconnected stream without `done` indicates an incomplete answer.
+Other clients can continue using the original plain-text response.
 
 ```bash
 curl -X POST http://localhost:3000/api/chat \

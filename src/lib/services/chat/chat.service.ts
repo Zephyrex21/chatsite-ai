@@ -128,6 +128,7 @@ export class ChatService {
     sessionId: string,
     question: string,
     requestingUserId?: string | null,
+    signal?: AbortSignal,
   ): AsyncGenerator<string> {
     if (question.length > ChatService.MAX_QUESTION_LENGTH) {
       throw new ChatError(
@@ -179,6 +180,7 @@ export class ChatService {
       content: message.content,
     }));
 
+    signal?.throwIfAborted();
     // Persist the question before calling the model, so it's not lost if
     // the AI call fails — the user's side of the conversation is always
     // recorded regardless of what happens next.
@@ -188,6 +190,7 @@ export class ChatService {
     let sources: MessageSource[] = [];
     try {
       for await (const chunk of this.aiClient.streamAnswer({
+        signal,
         systemInstruction,
         history,
         question,

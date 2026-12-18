@@ -25,6 +25,8 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { withUserGeminiKeyHeader } from '@/lib/user-gemini-key';
 import { withUserFirecrawlKeyHeader } from '@/lib/user-firecrawl-key';
+import { takePreparedChat } from '@/lib/chat-start';
+import { AnswerError, createAnswerDisplay, readAnswer } from '@/lib/answer-stream';
 import { EXTRACTION_PRESETS } from '@/lib/ai/extraction-presets';
 
 interface Message {
@@ -87,37 +89,12 @@ function csvEscape(value: string): string {
   return value;
 }
 
-/**
- * Splits a raw streamed buffer into display content and (if present)
- * trailing citation metadata. The server appends citation sources as a
- * single NUL-prefixed JSON blob after all real answer text (see
- * ChatService.ask()'s final `yield`) — NUL can't appear in genuine answer
- * text, so "everything before the first NUL is the answer, everything
- * after is JSON" is a safe split with no risk of misreading real content.
- *
- * The JSON may arrive incomplete mid-stream (split across network
- * chunks) — that's expected and handled by simply not attaching sources
- * yet rather than throwing; the next chunk (or the final one) completes
- * it.
- */
-function splitStreamedContent(raw: string): { content: string; sources?: CitationSource[] } {
-  const nulIndex = raw.indexOf('\u0000');
-  if (nulIndex === -1) return { content: raw };
-
-  const content = raw.slice(0, nulIndex);
-  const trailer = raw.slice(nulIndex + 1);
-  try {
-    const parsed = JSON.parse(trailer) as { sources?: CitationSource[] };
-    return { content, sources: parsed.sources };
-  } catch {
-    // Trailer JSON not complete yet — show the clean text, no sources yet.
-    return { content };
-  }
+export default function ChatPage() {
+  const { sessionId } = useParams<{ sessionId: string }>();
+  return <Conversation key={sessionId} sessionId={sessionId} />;
 }
 
-export default function ChatPage() {
-  const params = useParams<{ sessionId: string }>();
-  const sessionId = params.sessionId;
+function Conversation({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { status: authStatus } = useSession();
@@ -150,6 +127,8 @@ export default function ChatPage() {
   const [widget, setWidget] = useState<WidgetState | null>(null);
   const [widgetError, setWidgetError] = useState<string | null>(null);
   const [snippetCopied, setSnippetCopied] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  const following = useRef(true);
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -157,6 +136,14 @@ export default function ChatPage() {
 
     async function loadSession() {
       try {
+        // Let React dispose any provisional Strict Mode mount before consuming the handoff.
+        await Promise.resolve();
+        if (cancelled) return;
+        const prepared = takePreparedChat(sessionId);
+        if (prepared) {
+          setSession(prepared);
+          return;
+        }
         const response = await fetch(`/api/chat/session/${sessionId}`);
         const data = await response.json();
         if (!response.ok) {
@@ -175,6 +162,7 @@ export default function ChatPage() {
     loadSession();
     return () => {
       cancelled = true;
+      activeRequest.current?.abort();
     };
   }, [sessionId]);
 
@@ -202,55 +190,69 @@ export default function ChatPage() {
   }, [session]);
 
   useEffect(() => {
-    if (messages.length) scrollAnchorRef.current?.scrollIntoView({ block: 'end' });
+    function trackScroll() {
+      following.current =
+        document.documentElement.scrollHeight - window.innerHeight - window.scrollY < 120;
+    }
+    window.addEventListener('scroll', trackScroll, { passive: true });
+    return () => window.removeEventListener('scroll', trackScroll);
+  }, []);
+
+  useEffect(() => {
+    if (messages.length && following.current) {
+      scrollAnchorRef.current?.scrollIntoView({ block: 'end', behavior: 'instant' });
+    }
   }, [messages]);
 
   async function handleSend(question: string) {
+    if (!session || activeRequest.current || !question.trim()) return;
+    const request = new AbortController();
+    activeRequest.current = request;
+    following.current = true;
     setAskError(null);
-    setMessages((prev) => [...prev, { role: 'user', content: question }]);
     setIsAsking(true);
+    setMessages((prev) => [
+      ...prev,
+      { role: 'user', content: question },
+      { role: 'assistant', content: '' },
+    ]);
 
-    // Placeholder assistant bubble that fills in as the stream arrives.
-    setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
-
+    function replaceAnswer(content: string, sources?: CitationSource[]) {
+      setMessages((prev) => [...prev.slice(0, -1), { role: 'assistant', content, sources }]);
+    }
+    const display = createAnswerDisplay(replaceAnswer, request.signal);
+    let received = '';
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: withUserFirecrawlKeyHeader(
-          withUserGeminiKeyHeader({ 'Content-Type': 'application/json' }),
+          withUserGeminiKeyHeader({
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
+          }),
         ),
         body: JSON.stringify({ sessionId, question }),
+        signal: request.signal,
       });
-
-      if (!response.ok || !response.body) {
-        const data = await response.json().catch(() => null);
-        setAskError(data?.error ?? 'The AI did not respond. Try asking again.');
-        setMessages((prev) => prev.slice(0, -1)); // drop the empty placeholder
-        setIsAsking(false);
-        return;
+      const answer = await readAnswer(response, (text) => {
+        received = text;
+        display.push(text);
+      });
+      await display.drain();
+      replaceAnswer(answer.content, answer.sources);
+    } catch (err) {
+      if (received) replaceAnswer(received);
+      else setMessages((prev) => prev.slice(0, -1));
+      if (!request.signal.aborted) {
+        setAskError(
+          err instanceof AnswerError
+            ? err.message
+            : 'The connection was interrupted. Try asking again.',
+        );
       }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let rawBuffer = '';
-
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        rawBuffer += decoder.decode(value, { stream: true });
-        const { content, sources } = splitStreamedContent(rawBuffer);
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last && last.role === 'assistant') {
-            next[next.length - 1] = { ...last, content, sources: sources ?? last.sources };
-          }
-          return next;
-        });
-      }
-    } catch {
-      setAskError('The connection was interrupted. Try asking again.');
     } finally {
+      display.dispose();
+      activeRequest.current = null;
       setIsAsking(false);
     }
   }
@@ -1004,7 +1006,11 @@ export default function ChatPage() {
             </div>
           )}
 
-          <div className="flex min-w-0 flex-1 flex-col gap-4 py-2 sm:gap-5" aria-live="polite">
+          <div
+            className="flex min-w-0 flex-1 flex-col gap-4 py-2 sm:gap-5"
+            aria-live="polite"
+            aria-busy={isAsking}
+          >
             {messages.length === 0 && session ? (
               <div className="mx-auto my-8 max-w-lg text-center sm:my-14">
                 <span className="feature-icon mb-4">
@@ -1047,7 +1053,11 @@ export default function ChatPage() {
           ) : null}
 
           <div className="sticky bottom-0 z-10 bg-(--clay-bg) pt-2 pb-3">
-            <ChatComposer onSend={handleSend} disabled={isAsking || !session} />
+            <ChatComposer
+              onSend={handleSend}
+              disabled={isAsking || !session}
+              onStop={isAsking ? () => activeRequest.current?.abort() : undefined}
+            />
           </div>
         </main>
       </div>

@@ -19,6 +19,7 @@ export class AiError extends Error {
 }
 
 export interface StreamAnswerParams {
+  signal?: AbortSignal;
   systemInstruction: string;
   history: ChatTurn[];
   question: string;

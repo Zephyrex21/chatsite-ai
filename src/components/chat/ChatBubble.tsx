@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Check, Copy, ScanText } from 'lucide-react';
 import { cx } from '@/lib/cx';
 import { Markdown } from './Markdown';
@@ -13,7 +13,12 @@ export interface ChatBubbleProps {
   sources?: CitationSource[];
 }
 
-export function ChatBubble({ role, content, isStreaming, sources }: ChatBubbleProps) {
+export const ChatBubble = memo(function ChatBubble({
+  role,
+  content,
+  isStreaming,
+  sources,
+}: ChatBubbleProps) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   useEffect(() => {
@@ -60,8 +65,18 @@ export function ChatBubble({ role, content, isStreaming, sources }: ChatBubblePr
           // exactly what they typed, so pre-wrap is the correct (and
           // simplest, safest) way to preserve their line breaks.
           <span className="whitespace-pre-wrap">{content}</span>
+        ) : isStreaming && !content ? (
+          <span className="inline-flex items-center gap-2 text-sm text-(--clay-text-muted)">
+            <span
+              className="size-2 animate-pulse rounded-full bg-(--clay-primary)"
+              aria-hidden="true"
+            />
+            Preparing an answer…
+          </span>
         ) : (
-          <Markdown content={content} sources={sources} />
+          <div className={isStreaming ? 'streaming-answer' : undefined}>
+            <Markdown content={content} sources={sources} />
+          </div>
         )}
         {!isUser && !isStreaming && content && (
           <button
@@ -80,13 +95,7 @@ export function ChatBubble({ role, content, isStreaming, sources }: ChatBubblePr
                   : 'Copy answer'}
           </button>
         )}
-        {isStreaming ? (
-          <span
-            className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-full bg-current align-middle"
-            aria-hidden="true"
-          />
-        ) : null}
       </div>
     </div>
   );
-}
+});

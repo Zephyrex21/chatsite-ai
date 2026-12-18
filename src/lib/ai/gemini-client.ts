@@ -9,8 +9,8 @@ import {
 } from './types';
 import { buildSuggestedQuestionsPrompt, buildExtractionPrompt } from './prompt';
 
-const PRIMARY_MODEL = 'gemini-3.5-flash';
-const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+const FLASH_MODEL = 'gemini-3.5-flash';
+const LITE_MODEL = 'gemini-3.5-flash-lite';
 const FIRST_TEXT_TIMEOUT_MS = 15_000;
 const STREAM_IDLE_TIMEOUT_MS = 30_000;
 
@@ -57,7 +57,7 @@ export class GeminiClient implements AiClient {
 
     try {
       const response = await this.ai.models.generateContent({
-        model: PRIMARY_MODEL,
+        model: FLASH_MODEL,
         config: { httpOptions: { timeout: 8000 } },
         contents: [{ role: 'user', parts: [{ text: buildSuggestedQuestionsPrompt(params) }] }],
       });
@@ -141,7 +141,7 @@ export class GeminiClient implements AiClient {
     let text: string | undefined;
     try {
       const response = await this.ai.models.generateContent({
-        model: PRIMARY_MODEL,
+        model: FLASH_MODEL,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         config,
       });
@@ -149,14 +149,14 @@ export class GeminiClient implements AiClient {
     } catch (primaryErr) {
       try {
         const response = await this.ai.models.generateContent({
-          model: FALLBACK_MODEL,
+          model: LITE_MODEL,
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           config,
         });
         text = response.text;
       } catch (fallbackErr) {
         throw new AiError(
-          `Both Gemini models (${PRIMARY_MODEL}, ${FALLBACK_MODEL}) failed to extract data.`,
+          `Both Gemini models (${FLASH_MODEL}, ${LITE_MODEL}) failed to extract data.`,
           fallbackErr ?? primaryErr,
         );
       }
@@ -178,7 +178,9 @@ export class GeminiClient implements AiClient {
 
     // Opening the connection is not enough. Wait for actual text before
     // committing to a model, and never replay an answer already in progress.
-    for (const model of [PRIMARY_MODEL, FALLBACK_MODEL]) {
+    // Use the faster model first for interactive turns.
+    for (const model of [LITE_MODEL, FLASH_MODEL]) {
+      params.signal?.throwIfAborted();
       const controller = new AbortController();
       let started = false;
       let timeout = setTimeout(() => controller.abort(), FIRST_TEXT_TIMEOUT_MS);
@@ -186,7 +188,12 @@ export class GeminiClient implements AiClient {
         const stream = await this.ai.models.generateContentStream({
           model,
           contents,
-          config: { systemInstruction: params.systemInstruction, abortSignal: controller.signal },
+          config: {
+            systemInstruction: params.systemInstruction,
+            abortSignal: params.signal
+              ? AbortSignal.any([controller.signal, params.signal])
+              : controller.signal,
+          },
         });
         for await (const chunk of stream) {
           const text = chunk.text;
@@ -200,7 +207,7 @@ export class GeminiClient implements AiClient {
         throw new Error('No complete response received.');
       } catch (err) {
         if (started) throw new AiError('The Gemini response was interrupted mid-stream.', err);
-        if (model === FALLBACK_MODEL) {
+        if (model === FLASH_MODEL) {
           throw new AiError('The AI service could not start an answer. Please try again.', err);
         }
       } finally {

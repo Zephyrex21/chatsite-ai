@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowUp, List, Lightbulb, MessagesSquare } from 'lucide-react';
+import { Square, ArrowUp, List, Lightbulb, MessagesSquare } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { cx } from '@/lib/cx';
 
@@ -27,9 +27,10 @@ const PROMPTS = [
 interface ChatComposerProps {
   onSend: (message: string) => void;
   disabled?: boolean;
+  onStop?: () => void;
 }
 
-export function ChatComposer({ onSend, disabled }: ChatComposerProps) {
+export function ChatComposer({ onSend, disabled, onStop }: ChatComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState('');
 
@@ -87,14 +88,28 @@ export function ChatComposer({ onSend, disabled }: ChatComposerProps) {
             'disabled:opacity-60',
           )}
         />
-        <Button
-          type="submit"
-          size="icon"
-          disabled={disabled || value.trim().length === 0}
-          aria-label="Send message"
-        >
-          <ArrowUp className="h-5 w-5" aria-hidden="true" />
-        </Button>
+        {onStop ? (
+          <Button
+            key="stop"
+            type="button"
+            size="icon"
+            aria-label="Stop generating"
+            title="Stop generating"
+            onClick={onStop}
+          >
+            <Square className="size-4 fill-current" aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button
+            key="send"
+            type="submit"
+            size="icon"
+            disabled={disabled || value.trim().length === 0}
+            aria-label="Send message"
+          >
+            <ArrowUp className="h-5 w-5" aria-hidden="true" />
+          </Button>
+        )}
       </form>
     </>
   );

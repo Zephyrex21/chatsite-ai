@@ -68,6 +68,7 @@ const nextConfig: NextConfig = {
 // safe to apply unconditionally: without SENTRY_AUTH_TOKEN, it silently
 // skips the upload step rather than failing the build.
 export default withSentryConfig(nextConfig, {
+  telemetry: false,
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
   // Only print Sentry's own build logs in CI, not every local `npm run dev`.
